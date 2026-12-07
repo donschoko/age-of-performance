@@ -1,0 +1,27 @@
+5480180 Samples, 17:41:38–18:01:41, Hauptthread 199761
+
+=== GROSS: 814 s, 21211 Bilder, 26.1 fps, Bildzeit Median 34.6 ms, GPU-Last Median 35 %
+  belegte Kerne: TaskThread* 3.20, Hauptthread 0.87, Render Thread 0.26, Application Thr 0.15, mangohud-nvidia 0.09, ? 0.08
+  Hauptthread: 87 % belegt, 33.4 ms CPU pro Bild; nach DSO: perf-199761.map 29.5, [kernel.kallsyms] 1.4, ucrtbase.dll 1.1, ntdll.dll 0.5, libc.so.6 0.2, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   2.01 ms   6.0 %  ?
+    0x140ade360   0.52 ms   1.6 %  TREVERFInternalSetupContext::vf34
+    0x140a8a660   0.47 ms   1.4 %  
+    0x140a77330   0.47 ms   1.4 %  
+    0x140a6f160   0.42 ms   1.3 %  
+    0x140827b70   0.42 ms   1.3 %  
+    0x140b1f020   0.42 ms   1.2 %  
+    0x140aceb40   0.35 ms   1.0 %  
+
+=== KLEIN: 248 s, 12007 Bilder, 48.4 fps, Bildzeit Median 18.5 ms, GPU-Last Median 51 %
+  belegte Kerne: TaskThread* 2.60, Hauptthread 0.81, Render Thread 0.20, ? 0.12, Application Thr 0.12, mangohud-nvidia 0.09
+  Hauptthread: 81 % belegt, 16.8 ms CPU pro Bild; nach DSO: perf-199761.map 13.6, [kernel.kallsyms] 1.2, ucrtbase.dll 0.9, ntdll.dll 0.3, libc.so.6 0.2, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   1.03 ms   6.1 %  ?
+    0x140a77330   0.35 ms   2.1 %  
+    0x140827b70   0.25 ms   1.5 %  
+    0x140691dc0   0.23 ms   1.4 %  
+    0x140a8a660   0.18 ms   1.1 %  
+    0x140ade360   0.16 ms   0.9 %  TREVERFInternalSetupContext::vf34
+    0x140a6f160   0.15 ms   0.9 %  
+    0x140aceb40   0.15 ms   0.9 %  

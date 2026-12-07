@@ -1,0 +1,18 @@
+klein: Noesis 5.42 ms pro Bild = 32.4 % des Hauptthreads
+gross: Noesis 12.63 ms pro Bild = 37.9 % des Hauptthreads
+
+Funktion (Name = Export am Funktionsanfang, sonst nächster Export davor mit +Abstand)      klein     gross
+  0x043350 BindingExpression::OnNotifyPropertyChanged                                         0.46      2.18
+  0x01c3c0 ~DependencyObject::StaticFillClassType+0x1bc                                       0.66      1.43
+  0x000000 (ohne pdata)                                                                       0.51      1.07
+  0x0433a6 ~BindingExpression::OnNotifyPropertyChanged+0x56                                   0.20      0.66
+  0x01b500 DependencyObject::InternalGetValue                                                 0.27      0.55
+  0x043280 BindingExpression::OnDependencyPropertyChanged                                     0.29      0.45
+  0x038090 ~BaseSetter::StaticFillClassType+0x5e8                                             0.21      0.39
+  0x138720 ~RenderOptions::StaticFillClassType+0x4c20                                         0.11      0.21
+  0x002b20 Cast                                                                               0.11      0.20
+  0x20b560 ~TimelineGroup::StaticFillClassType+0x181c                                         0.04      0.18
+  0x075286 ~DataTrigger::FindValue+0x6                                                        0.09      0.18
+  0x01c320 ~DependencyObject::StaticFillClassType+0x11c                                       0.08      0.15
+  0x02ce50 ~W4SweepDirection::?$TypeEnumFiller::GetType+0x1194                                0.02      0.12
+  0x01b6a0 DependencyObject::InternalGetBaseValue                                             0.02      0.12

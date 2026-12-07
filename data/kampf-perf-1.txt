@@ -1,0 +1,163 @@
+5653991 Samples, 14:54:08–15:14:08, Hauptthread 138871
+
+=== Weltkarte_vorher: 12 s, 528 Bilder, 45.9 fps, Bildzeit Median 20.1 ms, GPU-Last Median 48 %
+  belegte Kerne: TaskThread* 3.84, Hauptthread 0.79, Render Thread 0.23, Application Thr 0.16, mangohud-nvidia 0.09, TFXThread 0.07
+  Hauptthread: 79 % belegt, 17.3 ms CPU pro Bild; nach DSO: perf-138871.map 13.9, [kernel.kallsyms] 1.3, ucrtbase.dll 1.0, libc.so.6 0.3, ntdll.dll 0.2, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   1.40 ms   8.1 %  ?
+    0x140827b70   0.78 ms   4.5 %  
+    0x140809720   0.58 ms   3.4 %  
+    0x1415c14e0   0.51 ms   3.0 %  
+    0x140ade360   0.27 ms   1.5 %  TREVERFInternalSetupContext::vf34
+    0x140aceb40   0.21 ms   1.2 %  
+    0x1415c7390   0.19 ms   1.1 %  
+    0x140a77330   0.18 ms   1.1 %  
+    0x140ad8560   0.15 ms   0.9 %  
+    0x1407df270   0.14 ms   0.8 %  
+    0x14080d840   0.13 ms   0.8 %  
+    0x140822220   0.12 ms   0.7 %  TGCERenderItemQuery::vf0
+    0x140516c10   0.11 ms   0.6 %  
+    0x140691dc0   0.10 ms   0.6 %  
+    0x1407d9890   0.10 ms   0.6 %  
+    0x140ad0bd0   0.09 ms   0.5 %  
+    0x14080f250   0.09 ms   0.5 %  
+    0x140826230   0.08 ms   0.5 %  TGCLocalEntity::vf24, TGCBaseModelE::vf24 (+83)
+    0x1407ef400   0.08 ms   0.4 %  
+    0x14074a000   0.08 ms   0.4 %  
+    0x14080dc70   0.08 ms   0.4 %  
+    0x141272be0   0.07 ms   0.4 %  
+
+=== Replay_klein: 274 s, 13383 Bilder, 48.8 fps, Bildzeit Median 18.1 ms, GPU-Last Median 53 %
+  belegte Kerne: TaskThread* 2.64, Hauptthread 0.81, Render Thread 0.20, Application Thr 0.12, ? 0.12, mangohud-nvidia 0.09
+  Hauptthread: 81 % belegt, 16.6 ms CPU pro Bild; nach DSO: perf-138871.map 13.4, [kernel.kallsyms] 1.2, ucrtbase.dll 0.9, ntdll.dll 0.3, libc.so.6 0.2, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   1.01 ms   6.1 %  ?
+    0x140a77330   0.33 ms   2.0 %  
+    0x140827b70   0.24 ms   1.5 %  
+    0x140a8a660   0.19 ms   1.1 %  
+    0x140691dc0   0.19 ms   1.1 %  
+    0x140b1f020   0.15 ms   0.9 %  
+    0x140ade360   0.14 ms   0.8 %  TREVERFInternalSetupContext::vf34
+    0x140aceb40   0.14 ms   0.8 %  
+    0x140ab9dd0   0.14 ms   0.8 %  
+    0x140a6f160   0.13 ms   0.8 %  
+    0x140abb070   0.13 ms   0.8 %  
+    0x140ad8560   0.13 ms   0.8 %  
+    0x140a78bf0   0.11 ms   0.6 %  
+    0x140ace760   0.10 ms   0.6 %  
+    0x140a908d0   0.08 ms   0.5 %  
+    0x140692e20   0.08 ms   0.5 %  
+    0x140690730   0.07 ms   0.5 %  
+    0x140b0db90   0.07 ms   0.4 %  
+    0x140ad72c0   0.07 ms   0.4 %  TRETransientHandleManager::vf4
+    0x140ad7210   0.07 ms   0.4 %  TREDurableHandleManager::vf4
+    0x1400311b0   0.07 ms   0.4 %  
+    0x140822220   0.06 ms   0.4 %  TGCERenderItemQuery::vf0
+
+=== Weltkarte_zwischen: 48 s, 2077 Bilder, 43.0 fps, Bildzeit Median 21.2 ms, GPU-Last Median 38 %
+  belegte Kerne: TaskThread* 4.23, Hauptthread 0.74, Render Thread 0.30, Application Thr 0.20, TFXThread 0.11, mangohud-nvidia 0.09
+  Hauptthread: 74 % belegt, 17.3 ms CPU pro Bild; nach DSO: perf-138871.map 13.8, [kernel.kallsyms] 1.3, ucrtbase.dll 1.0, ntdll.dll 0.3, libc.so.6 0.3, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   1.29 ms   7.5 %  ?
+    0x140809720   0.65 ms   3.7 %  
+    0x140827b70   0.47 ms   2.7 %  
+    0x140ade360   0.36 ms   2.1 %  TREVERFInternalSetupContext::vf34
+    0x140a77330   0.26 ms   1.5 %  
+    0x1407df270   0.24 ms   1.4 %  
+    0x140aceb40   0.22 ms   1.3 %  
+    0x140691dc0   0.15 ms   0.9 %  
+    0x140ad0bd0   0.14 ms   0.8 %  
+    0x140a8a660   0.14 ms   0.8 %  
+    0x140ad8560   0.13 ms   0.7 %  
+    0x14080d840   0.12 ms   0.7 %  
+    0x14080f250   0.11 ms   0.7 %  
+    0x1407ef400   0.11 ms   0.6 %  
+    0x1407d9890   0.10 ms   0.6 %  
+    0x140ab9dd0   0.10 ms   0.6 %  
+    0x140b1f020   0.10 ms   0.6 %  
+    0x140516c10   0.09 ms   0.5 %  
+    0x140822220   0.09 ms   0.5 %  TGCERenderItemQuery::vf0
+    0x14080dc70   0.09 ms   0.5 %  
+    0x140ad7210   0.08 ms   0.5 %  TREDurableHandleManager::vf4
+    0x140690730   0.08 ms   0.5 %  
+
+=== Replay_gross: 814 s, 22155 Bilder, 27.2 fps, Bildzeit Median 33.1 ms, GPU-Last Median 35 %
+  belegte Kerne: TaskThread* 3.39, Hauptthread 0.86, Render Thread 0.28, Application Thr 0.15, mangohud-nvidia 0.09, ? 0.09
+  Hauptthread: 86 % belegt, 31.7 ms CPU pro Bild; nach DSO: perf-138871.map 27.8, [kernel.kallsyms] 1.4, ucrtbase.dll 1.1, ntdll.dll 0.5, libc.so.6 0.3, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   2.06 ms   6.5 %  ?
+    0x140ade360   0.56 ms   1.8 %  TREVERFInternalSetupContext::vf34
+    0x140a8a660   0.47 ms   1.5 %  
+    0x140a77330   0.47 ms   1.5 %  
+    0x140b1f020   0.44 ms   1.4 %  
+    0x140827b70   0.42 ms   1.3 %  
+    0x140a6f160   0.42 ms   1.3 %  
+    0x140aceb40   0.36 ms   1.1 %  
+    0x140ace760   0.29 ms   0.9 %  
+    0x141713a10   0.27 ms   0.9 %  
+    0x140abb070   0.26 ms   0.8 %  
+    0x140691dc0   0.26 ms   0.8 %  
+    0x140b69160   0.23 ms   0.7 %  
+    0x140692e20   0.22 ms   0.7 %  
+    0x140a908d0   0.21 ms   0.7 %  
+    0x140690730   0.20 ms   0.6 %  
+    0x140ace9b0   0.18 ms   0.6 %  
+    0x140ad8560   0.17 ms   0.5 %  
+    0x140845810   0.16 ms   0.5 %  
+    0x140ab9dd0   0.16 ms   0.5 %  
+    0x140516c10   0.16 ms   0.5 %  
+    0x140ad7210   0.15 ms   0.5 %  TREDurableHandleManager::vf4
+
+=== gross_erste_Haelfte: 407 s, 10634 Bilder, 26.1 fps, Bildzeit Median 34.0 ms, GPU-Last Median 35 %
+  belegte Kerne: TaskThread* 3.57, Hauptthread 0.86, Render Thread 0.29, Application Thr 0.15, ? 0.09, mangohud-nvidia 0.09
+  Hauptthread: 86 % belegt, 33.0 ms CPU pro Bild; nach DSO: perf-138871.map 29.1, [kernel.kallsyms] 1.4, ucrtbase.dll 1.1, ntdll.dll 0.5, libc.so.6 0.3, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   2.14 ms   6.5 %  ?
+    0x140ade360   0.55 ms   1.7 %  TREVERFInternalSetupContext::vf34
+    0x140a77330   0.53 ms   1.6 %  
+    0x140a8a660   0.49 ms   1.5 %  
+    0x140b1f020   0.45 ms   1.4 %  
+    0x140827b70   0.43 ms   1.3 %  
+    0x140a6f160   0.40 ms   1.2 %  
+    0x140aceb40   0.38 ms   1.2 %  
+    0x140ace760   0.30 ms   0.9 %  
+    0x140691dc0   0.30 ms   0.9 %  
+    0x141713a10   0.28 ms   0.9 %  
+    0x140abb070   0.27 ms   0.8 %  
+    0x140b69160   0.23 ms   0.7 %  
+    0x140a908d0   0.22 ms   0.7 %  
+    0x140692e20   0.21 ms   0.6 %  
+    0x140690730   0.21 ms   0.6 %  
+    0x140ab9dd0   0.17 ms   0.5 %  
+    0x140ad8560   0.16 ms   0.5 %  
+    0x140516c10   0.16 ms   0.5 %  
+    0x140dcb470   0.16 ms   0.5 %  TUnitPropertyGroup::vf54
+    0x140ad7210   0.15 ms   0.5 %  TREDurableHandleManager::vf4
+    0x140ace9b0   0.15 ms   0.5 %  
+
+=== gross_zweite_Haelfte: 407 s, 11521 Bilder, 28.3 fps, Bildzeit Median 32.1 ms, GPU-Last Median 36 %
+  belegte Kerne: TaskThread* 3.22, Hauptthread 0.86, Render Thread 0.27, Application Thr 0.15, mangohud-nvidia 0.09, ? 0.08
+  Hauptthread: 86 % belegt, 30.4 ms CPU pro Bild; nach DSO: perf-138871.map 26.6, [kernel.kallsyms] 1.4, ucrtbase.dll 1.1, ntdll.dll 0.4, libc.so.6 0.2, kernelbase.dll 0.2
+  Hauptthread-Funktionen in AOW4.exe (ms pro Bild, Anteil):
+    0x140000000   1.99 ms   6.6 %  ?
+    0x140ade360   0.57 ms   1.9 %  TREVERFInternalSetupContext::vf34
+    0x140a8a660   0.46 ms   1.5 %  
+    0x140a6f160   0.44 ms   1.4 %  
+    0x140b1f020   0.42 ms   1.4 %  
+    0x140a77330   0.42 ms   1.4 %  
+    0x140827b70   0.42 ms   1.4 %  
+    0x140aceb40   0.34 ms   1.1 %  
+    0x140ace760   0.27 ms   0.9 %  
+    0x141713a10   0.26 ms   0.9 %  
+    0x140abb070   0.25 ms   0.8 %  
+    0x140b69160   0.24 ms   0.8 %  
+    0x140691dc0   0.22 ms   0.7 %  
+    0x140692e20   0.22 ms   0.7 %  
+    0x140ace9b0   0.21 ms   0.7 %  
+    0x140a908d0   0.21 ms   0.7 %  
+    0x140690730   0.19 ms   0.6 %  
+    0x140845810   0.19 ms   0.6 %  
+    0x140ad8560   0.17 ms   0.6 %  
+    0x140516c10   0.15 ms   0.5 %  
+    0x140ad0bd0   0.15 ms   0.5 %  
+    0x140ad7210   0.15 ms   0.5 %  TREDurableHandleManager::vf4

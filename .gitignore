@@ -1,0 +1,18 @@
+# Never commit game files, memory images or raw recordings
+xaml-fix/orig/
+tools/dump/
+tools/messungen/
+*.data
+*.data.old
+*.pkl
+*.bin
+*.tcd
+*.clg
+# Local artefacts
+__pycache__/
+*.pyc
+tools/measurement-dll/version.dll
+tools/.kampf-stopp
+tools/.kwin-*.js
+AgeOfPerformance-status.txt
+dist/

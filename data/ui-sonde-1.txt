@@ -1,0 +1,336 @@
+
+=== Replay 1 (17:42:03, 251 s): 251 s, 12167 Bilder (48.4 fps), GCMViewer-Zähler 36634
+  Datenbindung gesamt 2.06 ms/Bild: 1.63 ms durch Meldungen des Spiels, 0.44 ms andere Zielaktualisierungen (DataContext, Element-Bindungen ...)
+  N0-Aufrufe 5579/Bild, Meldungen 33/Bild (je Meldung 167.1 Bindungen geprüft), Zielaktualisierungen 56/Bild, davon Wert geändert 90 %
+  N2 (DependencyProperty geändert-Meldungen, ganze UI) 1014/Bild, davon geändert 67 %; N0 auf anderen Threads 0, Tabelle voll 1069425, zu tief 0
+
+  Absender-Klassen (pro Bild)                          ms oben   Aufrufe  Meldungen  Ziel  geänd.
+    TUIInWorldRisingPopupVM                              0.866       171      12.2   12.2   100 %
+    TUITacticalBannerVM                                  0.742      5394      20.6   42.7    89 %
+    TUITacticalLeaderPortraitScreenVM                    0.015        12       0.3    0.6    14 %
+    TUITacticalTopBarScreenVM                            0.001         0       0.0    0.0    48 %
+    TUITacticalStatusIconVM                              0.001         2       0.2    0.4     5 %
+    Noesis::VTUICombatPropertyLinkViewModelVM::?$Obser   0.000         0       0.0    0.0    33 %
+    TUITacticalTurnIndicatorScreenVM                     0.000         0       0.0    0.0     0 %
+    TUISectorLabelCityVM                                 0.000         0       0.0    0.0     0 %
+    TUITacticalStatusIconsVM                             0.000         0       0.0    0.0   100 %
+    TUICombatPropertiesScreenVM                          0.000         0       0.0    0.0     0 %
+    TUIFadeScreenVM                                      0.000         0       0.0    0.0    50 %
+    TUIMainWorldOverlayManagerVM                         0.000         0       0.0    0.0    14 %
+    TUIMainWindowManagerVM                               0.000         0       0.0    0.0     0 %
+    TUITacticalWindowManagerVM                           0.000         0       0.0    0.0     0 %
+
+  Klasse.Eigenschaft (pro Bild)                                 ms oben  ms inkl  Aufrufe  Meldungen  je Mld.  Ziel  geänd.
+    TUIInWorldRisingPopupVM.FadeValue                              0.789   0.789       78       5.6    14.0    5.6   100 %
+    TUITacticalBannerVM.RelativePosition                           0.556   0.556     2436       9.3   262.0   18.6   100 %
+    TUITacticalBannerVM.BannerScale                                0.096   0.096     1611       6.1   262.0   12.3   100 %
+    TUIInWorldRisingPopupVM.RelativePosition                       0.077   0.077       93       6.7    14.0    6.7   100 %
+    TUITacticalBannerVM.TempHitPointsStart                         0.025   0.025      243       0.9   261.8    3.7   100 %
+    TUITacticalBannerVM.IndicatorAngleDeg                          0.016   0.016      259       1.0   262.0    1.0   100 %
+    TUITacticalLeaderPortraitScreenVM.Events                       0.011   0.011        1       0.0    34.1    0.1    51 %
+    TUITacticalBannerVM.HasTemporaryHitPoints                      0.009   0.009      243       0.9   261.8    0.9     0 %
+    TUITacticalBannerVM.VisualHealthRatio                          0.009   0.009      219       0.8   262.0    1.7   100 %
+    TUITacticalBannerVM.TempHitPointsStop                          0.008   0.008      243       0.9   261.8    3.7     0 %
+    TUITacticalBannerVM.BannerVisible                              0.008   0.008       23       0.1   262.0    0.1   100 %
+    TUITacticalBannerVM.ZIndex                                     0.005   0.005       41       0.2   256.5    0.2   100 %
+    TUITacticalBannerVM.BannerDimmed                               0.005   0.005       53       0.2   262.0    0.3   100 %
+    TUITacticalBannerVM.OnScreen                                   0.003   0.003        5       0.0   262.0    0.2   100 %
+    TUITacticalLeaderPortraitScreenVM.TodoEvent                    0.002   0.002        1       0.0    34.0    0.1    50 %
+    TUITacticalBannerVM.ShowCollapsed                              0.001   0.001        5       0.0   262.0    0.0   100 %
+    TUITacticalLeaderPortraitScreenVM.AreOperationsPrepared        0.001   0.001        1       0.0    34.0    0.0     0 %
+    TUITacticalTopBarScreenVM.PlayerResources                      0.001   0.001        0       0.0    13.0    0.0   100 %
+    TUITacticalBannerVM.InDefenseMode                              0.001   0.001        1       0.0   262.0    0.0   100 %
+    TUITacticalBannerVM.NumActionOrRetaliationPoints               0.001   0.001        6       0.0   262.0    0.1    54 %
+    TUITacticalLeaderPortraitScreenVM.CombatLogEntries             0.000   0.000        1       0.0    34.2    0.0     0 %
+    TUITacticalBannerVM.ShowActionPoints                           0.000   0.000        3       0.0   262.0    0.0   100 %
+    TUITacticalLeaderPortraitScreenVM.QuickSlots                   0.000   0.000        1       0.0    34.0    0.1     0 %
+    TUITacticalStatusIconVM.NumStacks                              0.000   0.000        0       0.0    10.0    0.1     0 %
+    TUITacticalLeaderPortraitScreenVM.SpellsEnabled                0.000   0.000        1       0.0    34.0    0.1     0 %
+
+  Meiste Aufrufe (Prüfaufwand ohne Treffer):
+    TUITacticalBannerVM.RelativePosition                             2436 Aufrufe/Bild,     9.3 Meldungen, Treffer   18.6
+    TUITacticalBannerVM.BannerScale                                  1611 Aufrufe/Bild,     6.1 Meldungen, Treffer   12.3
+    TUITacticalBannerVM.IndicatorAngleDeg                             259 Aufrufe/Bild,     1.0 Meldungen, Treffer    1.0
+    TUITacticalBannerVM.TempHitPointsStart                            243 Aufrufe/Bild,     0.9 Meldungen, Treffer    3.7
+    TUITacticalBannerVM.TempHitPointsStop                             243 Aufrufe/Bild,     0.9 Meldungen, Treffer    3.7
+    TUITacticalBannerVM.HasTemporaryHitPoints                         243 Aufrufe/Bild,     0.9 Meldungen, Treffer    0.9
+    TUITacticalBannerVM.VisualHealthRatio                             219 Aufrufe/Bild,     0.8 Meldungen, Treffer    1.7
+    TUIInWorldRisingPopupVM.RelativePosition                           93 Aufrufe/Bild,     6.7 Meldungen, Treffer    6.7
+    TUIInWorldRisingPopupVM.FadeValue                                  78 Aufrufe/Bild,     5.6 Meldungen, Treffer    5.6
+    TUITacticalBannerVM.BannerDimmed                                   53 Aufrufe/Bild,     0.2 Meldungen, Treffer    0.3
+
+  Ziele (UI-Element.Eigenschaft, pro Bild)                       Ziel  geänd.  ms inkl
+    Noesis:Grid.PopupOpacity                                        5.6   100 %    0.788
+    Noesis:ContentControl.Type                                      0.7   100 %    0.354
+    TUIWorldElementV.RelativePosition                               9.3   100 %    0.076
+    TUITacticalBannerV.RelativePosition                             9.3   100 %    0.058
+    TUIInWorldPopupV.RelativePosition                               6.7   100 %    0.057
+    Noesis:ScaleTransform.ScaleY                                   11.9   100 %    0.040
+    Noesis:ContentControl.Content                                   0.3   100 %    0.035
+    Noesis:Button.DataContext                                       0.3    67 %    0.026
+    Noesis:ScaleTransform.ScaleX                                   11.9   100 %    0.026
+    Noesis:GradientStop.Offset                                      9.1    59 %    0.024
+    Noesis:Grid.Visibility                                          2.1    22 %    0.020
+    Noesis:Grid.Opacity                                             5.8    98 %    0.015
+    Noesis:ItemsControl.ItemsSource                                 0.1    62 %    0.015
+    Noesis:RotateTransform.Angle                                    1.0   100 %    0.008
+    Noesis:Grid.RenderBackground                                    0.1   100 %    0.008
+    Noesis:ContentPresenter.Content                                 0.0   100 %    0.004
+    Noesis:Grid.DepthFadeEnabled                                    0.1   100 %    0.003
+    NoesisApp::DataTrigger.Binding                                  0.2    50 %    0.003
+    Noesis:ContentControl.IsHitTestVisible                          0.3   100 %    0.002
+    Noesis:Grid.DataContext                                         0.0    96 %    0.002
+    TGCNoesisParsedTextBlockV.Foreground                            0.0   100 %    0.001
+    TGCNoesisGameIconV.Icon                                         1.0    71 %    0.001
+    Noesis:Rectangle.Width                                          0.9   100 %    0.001
+    Noesis:Grid.IsHitTestVisible                                    0.1   100 %    0.001
+    TGCNoesisParsedTextBlockV.ParsedText                            0.4    88 %    0.001
+
+  Wer meldet (Aufrufketten der teuersten 8, erste Spielcode-Rahmen):
+    TUIInWorldRisingPopupVM.FadeValue
+       TGCNoesisBaseVM::vf5+0x44 <- TUIInWorldRisingPopupVM::vf7+0x62 <- fn 0x1402706e0+0x5e <- fn 0x1403c4600+0x8a5
+       TGCNoesisBaseVM::vf5+0x44 <- TUIInWorldRisingPopupVM::vf7+0x62 <- fn 0x1402706e0+0x5e <- fn 0x1403c4600+0x8a5
+    TUITacticalBannerVM.RelativePosition
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403768d0+0x1ea <- fn 0x1403724b0+0xcb <- fn 0x1403c0980+0x2bf
+    TUITacticalBannerVM.BannerScale
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403724b0+0x203 <- fn 0x1403c0980+0x2bf <- TGCNoesisEventListener::vf16+0x3f
+    TUIInWorldRisingPopupVM.RelativePosition
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1402706e0+0x55 <- fn 0x1403c4600+0x8a5 <- TGCNoesisEventListener::vf16+0x3f
+    TUITacticalBannerVM.TempHitPointsStart
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x140301700+0x162 <- fn 0x1403724b0+0x383 <- fn 0x1403c0980+0x2bf
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x140301700+0x162 <- fn 0x1403724b0+0x383 <- fn 0x1403c0980+0x2bf
+    TUITacticalBannerVM.IndicatorAngleDeg
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403768d0+0x221 <- fn 0x1403724b0+0xcb <- fn 0x1403c0980+0x2bf
+    TUITacticalLeaderPortraitScreenVM.Events
+       TUIMainWindowManagerVM::vf5+0x56 <- fn 0x1404fbbc0+0xe <- fn 0x1404e5ee0+0x93 <- TGCNoesisEventListener::vf16+0x3f
+       TUIMainWindowManagerVM::vf5+0x56 <- fn 0x1404fbbc0+0xe <- fn 0x1404fb330+0xb5 <- TGCNoesisEventListener::vf16+0x3f
+    TUITacticalBannerVM.HasTemporaryHitPoints
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x140301700+0x182 <- fn 0x1403724b0+0x383 <- fn 0x1403c0980+0x2bf
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x140301700+0x182 <- fn 0x1403724b0+0x383 <- fn 0x1403c0980+0x2bf
+
+=== Replay 2 (17:47:27, 816 s): 816 s, 21237 Bilder (26.0 fps), GCMViewer-Zähler 63912
+  Datenbindung gesamt 4.85 ms/Bild: 3.97 ms durch Meldungen des Spiels, 0.88 ms andere Zielaktualisierungen (DataContext, Element-Bindungen ...)
+  N0-Aufrufe 25696/Bild, Meldungen 112/Bild (je Meldung 229.7 Bindungen geprüft), Zielaktualisierungen 186/Bild, davon Wert geändert 97 %
+  N2 (DependencyProperty geändert-Meldungen, ganze UI) 2152/Bild, davon geändert 71 %; N0 auf anderen Threads 0, Tabelle voll 4422836, zu tief 0
+
+  Absender-Klassen (pro Bild)                          ms oben   Aufrufe  Meldungen  Ziel  geänd.
+    TUITacticalBannerVM                                  2.837     25486      97.3  170.9    97 %
+    TUIInWorldRisingPopupVM                              1.104       190      13.6   13.6   100 %
+    TUITacticalLeaderPortraitScreenVM                    0.027        15       0.4    0.6    17 %
+    TUITacticalStatusIconVM                              0.003         5       0.5    1.1     6 %
+    TUITacticalTopBarScreenVM                            0.001         0       0.0    0.0    43 %
+    Noesis::VTUICombatPropertyLinkViewModelVM::?$Obser   0.000         0       0.0    0.0    33 %
+    TUISectorLabelSectorVM                               0.000         0       0.0    0.0     0 %
+    TUITacticalStatusIconsVM                             0.000         0       0.0    0.0   100 %
+    TUISectorLabelCityVM                                 0.000         0       0.0    0.0     0 %
+    TUITacticalTurnIndicatorScreenVM                     0.000         0       0.0    0.0     0 %
+    TUICombatPropertiesScreenVM                          0.000         0       0.0    0.0     0 %
+    TUIFadeScreenVM                                      0.000         0       0.0    0.0    50 %
+    TUIMainWorldOverlayManagerVM                         0.000         0       0.0    0.0    14 %
+    TUIMainWindowManagerVM                               0.000         0       0.0    0.0     0 %
+    TUITacticalWindowManagerVM                           0.000         0       0.0    0.0     0 %
+
+  Klasse.Eigenschaft (pro Bild)                                 ms oben  ms inkl  Aufrufe  Meldungen  je Mld.  Ziel  geänd.
+    TUITacticalBannerVM.RelativePosition                           1.740   1.740    10056      38.4   262.0   76.8   100 %
+    TUIInWorldRisingPopupVM.FadeValue                              1.008   1.008       87       6.2    14.0    6.2   100 %
+    TUITacticalBannerVM.BannerScale                                0.404   0.404     7847      30.0   262.0   59.9   100 %
+    TUITacticalBannerVM.ZIndex                                     0.309   0.309     1922       7.3   262.3    7.3   100 %
+    TUITacticalBannerVM.IndicatorAngleDeg                          0.199   0.199     4101      15.7   262.0   15.7   100 %
+    TUIInWorldRisingPopupVM.RelativePosition                       0.096   0.096      102       7.3    14.0    7.3   100 %
+    TUITacticalBannerVM.BannerVisible                              0.054   0.054      174       0.7   262.0    0.7   100 %
+    TUITacticalBannerVM.BannerDimmed                               0.032   0.032      378       1.4   262.0    0.3   100 %
+    TUITacticalBannerVM.OnScreen                                   0.031   0.031       49       0.2   262.0    0.8   100 %
+    TUITacticalBannerVM.TempHitPointsStart                         0.023   0.023      227       0.9   262.0    3.5   100 %
+    TUITacticalLeaderPortraitScreenVM.Events                       0.021   0.021        2       0.0    34.5    0.1    50 %
+    TUITacticalBannerVM.ShowCollapsed                              0.013   0.013       49       0.2   262.0    0.0   100 %
+    TUITacticalBannerVM.HasTemporaryHitPoints                      0.010   0.010      227       0.9   262.0    0.9     0 %
+    TUITacticalBannerVM.VisualHealthRatio                          0.009   0.009      201       0.8   262.0    1.5   100 %
+    TUITacticalBannerVM.TempHitPointsStop                          0.009   0.009      227       0.9   262.0    3.5     1 %
+    TUITacticalLeaderPortraitScreenVM.TodoEvent                    0.003   0.003        2       0.0    34.0    0.1    50 %
+    TUITacticalBannerVM.InDefenseMode                              0.002   0.002        2       0.0   262.0    0.0   100 %
+    TUITacticalBannerVM.NumActionOrRetaliationPoints               0.001   0.001       11       0.0   262.0    0.1    57 %
+    TUITacticalTopBarScreenVM.PlayerResources                      0.001   0.001        0       0.0    13.0    0.0   100 %
+    TUITacticalLeaderPortraitScreenVM.CombatLogEntries             0.001   0.001        2       0.1    34.7    0.1     0 %
+    TUITacticalStatusIconVM.NumStacks                              0.001   0.001        1       0.1    10.0    0.3     0 %
+    TUITacticalBannerVM.ShowActionPoints                           0.001   0.001        5       0.0   262.0    0.0   100 %
+    TUITacticalStatusIconVM.Icon                                   0.001   0.001        1       0.1    10.0    0.1    58 %
+    TUITacticalStatusIconVM.Size                                   0.001   0.001        1       0.1    10.0    0.3     0 %
+    TUITacticalStatusIconVM.Duration                               0.000   0.000        1       0.1    10.0    0.2     0 %
+
+  Meiste Aufrufe (Prüfaufwand ohne Treffer):
+    TUITacticalBannerVM.RelativePosition                            10056 Aufrufe/Bild,    38.4 Meldungen, Treffer   76.8
+    TUITacticalBannerVM.BannerScale                                  7847 Aufrufe/Bild,    30.0 Meldungen, Treffer   59.9
+    TUITacticalBannerVM.IndicatorAngleDeg                            4101 Aufrufe/Bild,    15.7 Meldungen, Treffer   15.7
+    TUITacticalBannerVM.ZIndex                                       1922 Aufrufe/Bild,     7.3 Meldungen, Treffer    7.3
+    TUITacticalBannerVM.BannerDimmed                                  378 Aufrufe/Bild,     1.4 Meldungen, Treffer    0.3
+    TUITacticalBannerVM.TempHitPointsStart                            227 Aufrufe/Bild,     0.9 Meldungen, Treffer    3.5
+    TUITacticalBannerVM.TempHitPointsStop                             227 Aufrufe/Bild,     0.9 Meldungen, Treffer    3.5
+    TUITacticalBannerVM.HasTemporaryHitPoints                         227 Aufrufe/Bild,     0.9 Meldungen, Treffer    0.9
+    TUITacticalBannerVM.VisualHealthRatio                             201 Aufrufe/Bild,     0.8 Meldungen, Treffer    1.5
+    TUITacticalBannerVM.BannerVisible                                 174 Aufrufe/Bild,     0.7 Meldungen, Treffer    0.7
+
+  Ziele (UI-Element.Eigenschaft, pro Bild)                       Ziel  geänd.  ms inkl
+    Noesis:Grid.PopupOpacity                                        6.4   100 %    1.010
+    Noesis:ContentControl.Type                                      1.4   100 %    0.734
+    TUITacticalBannerV.RelativePosition                            38.4   100 %    0.247
+    TUIWorldElementV.RelativePosition                              38.4   100 %    0.235
+    Noesis:ScaleTransform.ScaleY                                   36.6   100 %    0.136
+    Noesis:RotateTransform.Angle                                   15.7   100 %    0.088
+    Noesis:Grid.Visibility                                          3.8    49 %    0.079
+    TUIInWorldPopupV.RelativePosition                               7.3   100 %    0.072
+    Noesis:ScaleTransform.ScaleX                                   36.6   100 %    0.068
+    Noesis:ContentControl.Content                                   0.6   100 %    0.064
+    Noesis:Button.DataContext                                       0.4    67 %    0.041
+    Noesis:GradientStop.Offset                                      8.5    59 %    0.026
+    Noesis:ItemsControl.ItemsSource                                 0.1    49 %    0.024
+    Noesis:ContentPresenter.ZIndex                                  7.3   100 %    0.021
+    Noesis:Grid.Opacity                                             6.7    96 %    0.020
+    Noesis:Grid.RenderBackground                                    0.1   100 %    0.016
+    Noesis:Grid.DepthFadeEnabled                                    0.1   100 %    0.007
+    NoesisApp::DataTrigger.Binding                                  0.2    50 %    0.004
+    Noesis:ContentControl.IsHitTestVisible                          0.6   100 %    0.004
+    TGCNoesisImage.Visibility                                       0.5    88 %    0.004
+    Noesis:Grid.DataContext                                         0.0    98 %    0.003
+    Noesis:Rectangle.Width                                          1.8   100 %    0.002
+    Noesis:ContentPresenter.Content                                 0.0   100 %    0.002
+    Noesis:Grid.IsHitTestVisible                                    0.1   100 %    0.002
+    TGCNoesisGameIconV.Icon                                         1.3    71 %    0.002
+
+  Wer meldet (Aufrufketten der teuersten 8, erste Spielcode-Rahmen):
+    TUITacticalBannerVM.RelativePosition
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403768d0+0x1ea <- fn 0x1403724b0+0xcb <- fn 0x1403c0980+0x2bf
+    TUIInWorldRisingPopupVM.FadeValue
+       TGCNoesisBaseVM::vf5+0x44 <- TUIInWorldRisingPopupVM::vf7+0x62 <- fn 0x1402706e0+0x5e <- fn 0x1403c4600+0x8a5
+       TGCNoesisBaseVM::vf5+0x44 <- TUIInWorldRisingPopupVM::vf7+0x62 <- fn 0x1402706e0+0x5e <- fn 0x1403c4600+0x8a5
+    TUITacticalBannerVM.BannerScale
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403724b0+0x203 <- fn 0x1403c0980+0x2bf <- TGCNoesisEventListener::vf16+0x3f
+    TUITacticalBannerVM.ZIndex
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403c0980+0x37d <- TGCNoesisEventListener::vf16+0x3f <- fn 0x1406c9a60+0x38a
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403c0980+0x37d <- TGCNoesisEventListener::vf16+0x3f <- fn 0x1406c9a60+0x38a
+    TUITacticalBannerVM.IndicatorAngleDeg
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403768d0+0x221 <- fn 0x1403724b0+0xcb <- fn 0x1403c0980+0x2bf
+    TUIInWorldRisingPopupVM.RelativePosition
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1402706e0+0x55 <- fn 0x1403c4600+0x8a5 <- TGCNoesisEventListener::vf16+0x3f
+    TUITacticalBannerVM.BannerVisible
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403724b0+0x2c7 <- fn 0x1403c0980+0x2bf <- TGCNoesisEventListener::vf16+0x3f
+    TUITacticalBannerVM.BannerDimmed
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403724b0+0x2ed <- fn 0x1403c0980+0x2bf <- TGCNoesisEventListener::vf16+0x3f
+
+=== außerhalb der Replays: 315 s, 5083 Bilder (16.1 fps), GCMViewer-Zähler 17267
+  Datenbindung gesamt 0.57 ms/Bild: 0.23 ms durch Meldungen des Spiels, 0.34 ms andere Zielaktualisierungen (DataContext, Element-Bindungen ...)
+  N0-Aufrufe 772/Bild, Meldungen 7/Bild (je Meldung 112.8 Bindungen geprüft), Zielaktualisierungen 8/Bild, davon Wert geändert 72 %
+  N2 (DependencyProperty geändert-Meldungen, ganze UI) 1707/Bild, davon geändert 64 %; N0 auf anderen Threads 0, Tabelle voll 89246, zu tief 0
+
+  Absender-Klassen (pro Bild)                          ms oben   Aufrufe  Meldungen  Ziel  geänd.
+    TUIInWorldRisingPopupVM                              0.095        17       1.2    1.2   100 %
+    TUITacticalBannerVM                                  0.086       625       2.4    4.5    88 %
+    TUICombatResultScreenVM                              0.013        43       1.0    0.7     0 %
+    TUISectorLabelSectorVM                               0.009        19       0.5    0.3   100 %
+    TUISectorLabelCityVM                                 0.007        38       0.8    0.0   100 %
+    TUILeaderPortraitScreenVM                            0.007         2       0.0    0.1    25 %
+    TUICombatEnterScreenVM                               0.002         8       0.2    0.1     3 %
+    TUIBootupScreenVM                                    0.002         2       0.3    0.5     0 %
+    TUIStrategicStackUnitVM                              0.001         5       0.1    0.1     9 %
+    TUITopBarScreenVM                                    0.001         2       0.0    0.0    89 %
+    TUIMainWorldOverlayManagerVM                         0.001         0       0.0    0.0    88 %
+    TUICapturedOnDeathRecruitmentScreenVM                0.001         0       0.0    0.0    46 %
+    TUIStrategicOperationLaunchScreenVM                  0.000         0       0.0    0.0    15 %
+    TUITacticalLeaderPortraitScreenVM                    0.000         1       0.0    0.0    15 %
+    TUIStrategicOperationScreenVM                        0.000         8       0.0    0.0    19 %
+    TUITacticalTopBarScreenVM                            0.000         0       0.0    0.0    45 %
+    TUITitleScreenVM                                     0.000         0       0.0    0.0    74 %
+    TUIIncomeResourceValueVM                             0.000         1       0.1    0.0     7 %
+    TUITopBarButtonVM                                    0.000         0       0.0    0.0     7 %
+    TUILoadGameScreenVM                                  0.000         0       0.0    0.0    39 %
+    TUIFadeScreenVM                                      0.000         0       0.0    0.0    63 %
+    TUIStackScreenVM                                     0.000         0       0.0    0.0     7 %
+    TUIStackVM                                           0.000         0       0.0    0.0    16 %
+    TUIMainWindowManagerVM                               0.000         0       0.0    0.0    17 %
+    TUIResearchSkillVM                                   0.000         0       0.0    0.0     0 %
+
+  Klasse.Eigenschaft (pro Bild)                                 ms oben  ms inkl  Aufrufe  Meldungen  je Mld.  Ziel  geänd.
+    TUIInWorldRisingPopupVM.FadeValue                              0.087   0.087        8       0.6    14.0    0.6   100 %
+    TUITacticalBannerVM.RelativePosition                           0.033   0.033      156       0.6   262.0    1.2   100 %
+    TUITacticalBannerVM.BannerScale                                0.028   0.028      219       0.8   262.0    1.7   100 %
+    TUICombatResultScreenVM.Timer                                  0.011   0.011       14       0.3    43.0    0.3     0 %
+    TUITacticalBannerVM.ZIndex                                     0.010   0.010       60       0.2   262.0    0.2   100 %
+    TUIInWorldRisingPopupVM.RelativePosition                       0.008   0.008        9       0.6    14.0    0.6   100 %
+    TUISectorLabelCityVM.SiegeData                                 0.006   0.006       36       0.8    45.2    0.0     0 %
+    TUILeaderPortraitScreenVM.Events                               0.006   0.006        0       0.0    62.0    0.0    25 %
+    TUISectorLabelSectorVM.CanAnnexOnOtherMapLayer                 0.006   0.006       11       0.3    41.0    0.0     0 %
+    TUITacticalBannerVM.TempHitPointsStart                         0.003   0.003       29       0.1   262.0    0.4   100 %
+    TUISectorLabelSectorVM.RelativePosition                        0.003   0.003        9       0.3    33.7    0.3   100 %
+    TUITacticalBannerVM.IndicatorAngleDeg                          0.003   0.003       55       0.2   262.0    0.2   100 %
+    TUICombatResultScreenVM.TimerFraction                          0.002   0.002       14       0.3    43.0    0.3     0 %
+    TUICombatEnterScreenVM.Timer                                   0.002   0.002        2       0.1    43.0    0.1     0 %
+    TUITacticalBannerVM.OnScreen                                   0.002   0.002        3       0.0   262.0    0.0   100 %
+    TUITacticalBannerVM.BannerDimmed                               0.002   0.002       13       0.0   262.0    0.0   100 %
+    TUITacticalBannerVM.BannerVisible                              0.001   0.001        4       0.0   262.0    0.0   100 %
+    TUIBootupScreenVM.ScreenIndex                                  0.001   0.001        1       0.1     5.0    0.3     0 %
+    TUITacticalBannerVM.TempHitPointsStop                          0.001   0.001       29       0.1   262.0    0.4     1 %
+    TUITacticalBannerVM.HasTemporaryHitPoints                      0.001   0.001       29       0.1   262.0    0.1     0 %
+    TUITacticalBannerVM.VisualHealthRatio                          0.001   0.001       25       0.1   262.0    0.2   100 %
+    TUITacticalBannerVM.ShowHealth                                 0.001   0.001        2       0.0   262.0    0.0   100 %
+    TUIMainWorldOverlayManagerVM.OverlayType                       0.001   0.001        0       0.0    10.0    0.0    88 %
+    TUICapturedOnDeathRecruitmentScreenVM.TotalCost                0.001   0.001        0       0.0    26.6    0.0   100 %
+    TUITacticalBannerVM.ShowCollapsed                              0.001   0.001        3       0.0   262.0    0.0   100 %
+
+  Meiste Aufrufe (Prüfaufwand ohne Treffer):
+    TUITacticalBannerVM.BannerScale                                   219 Aufrufe/Bild,     0.8 Meldungen, Treffer    1.7
+    TUITacticalBannerVM.RelativePosition                              156 Aufrufe/Bild,     0.6 Meldungen, Treffer    1.2
+    TUITacticalBannerVM.ZIndex                                         60 Aufrufe/Bild,     0.2 Meldungen, Treffer    0.2
+    TUITacticalBannerVM.IndicatorAngleDeg                              55 Aufrufe/Bild,     0.2 Meldungen, Treffer    0.2
+    TUISectorLabelCityVM.SiegeData                                     36 Aufrufe/Bild,     0.8 Meldungen, Treffer    0.0
+    TUITacticalBannerVM.TempHitPointsStart                             29 Aufrufe/Bild,     0.1 Meldungen, Treffer    0.4
+    TUITacticalBannerVM.TempHitPointsStop                              29 Aufrufe/Bild,     0.1 Meldungen, Treffer    0.4
+    TUITacticalBannerVM.HasTemporaryHitPoints                          29 Aufrufe/Bild,     0.1 Meldungen, Treffer    0.1
+    TUITacticalBannerVM.VisualHealthRatio                              25 Aufrufe/Bild,     0.1 Meldungen, Treffer    0.2
+    TUICombatResultScreenVM.Timer                                      14 Aufrufe/Bild,     0.3 Meldungen, Treffer    0.3
+
+  Ziele (UI-Element.Eigenschaft, pro Bild)                       Ziel  geänd.  ms inkl
+    Noesis:ItemsControl.ItemsSource                                 0.1    75 %    0.438
+    Noesis:ContentPresenter.Content                                 0.0    96 %    0.334
+    Noesis:Grid.PopupOpacity                                        0.6   100 %    0.087
+    Noesis:ContentControl.Content                                   0.1    88 %    0.079
+    TUISpellbookPageV.DataContext                                   0.0    82 %    0.070
+    Noesis:ContentControl.Type                                      0.1   100 %    0.056
+    NoesisApp::DataTrigger.Binding                                  5.2    34 %    0.016
+    TUIIncomeResourceDataBlockV.DataContext                         0.1    72 %    0.013
+    Noesis:Grid.Visibility                                          1.8    50 %    0.012
+    TGCNoesisParsedTextBlockV.ParsedText                            0.8    38 %    0.009
+    N+0x2d8ca0.IsOpen                                               0.0   100 %    0.007
+    TUIWorldElementV.RelativePosition                               0.9   100 %    0.006
+    TUIInWorldPopupV.RelativePosition                               0.6   100 %    0.006
+    Noesis:ScaleTransform.ScaleY                                    1.5   100 %    0.006
+    Noesis:ItemsControl.DataContext                                 0.0    27 %    0.006
+    NoesisApp::ComparisonCondition.LeftOperand                      3.8    58 %    0.006
+    TGCNoesisListBoxMultiSelection.ItemsSource                      0.0    60 %    0.005
+    Noesis:Ellipse.TrimEnd                                          1.2    64 %    0.005
+    Noesis:StackPanel.DataContext                                   0.0    88 %    0.004
+    TUITacticalBannerV.RelativePosition                             0.6   100 %    0.004
+    Noesis:GradientStop.Offset                                      1.3    59 %    0.003
+    Noesis:ScaleTransform.ScaleX                                    1.5    99 %    0.003
+    TUIUnitSlotButton.IsChecked                                     0.1    96 %    0.002
+    Noesis:ListBox.ItemsSource                                      0.0    28 %    0.002
+    Noesis:Button.DataContext                                       0.1    33 %    0.002
+
+  Wer meldet (Aufrufketten der teuersten 8, erste Spielcode-Rahmen):
+    TUIInWorldRisingPopupVM.FadeValue
+       TGCNoesisBaseVM::vf5+0x44 <- TUIInWorldRisingPopupVM::vf7+0x62 <- fn 0x1402706e0+0x5e <- fn 0x1403c4600+0x8a5
+       TGCNoesisBaseVM::vf5+0x44 <- TUIInWorldRisingPopupVM::vf7+0x62 <- fn 0x1402706e0+0x5e <- fn 0x1403c4600+0x8a5
+    TUITacticalBannerVM.RelativePosition
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403768d0+0x1ea <- fn 0x1403724b0+0xcb <- fn 0x1403c0980+0x2bf
+    TUITacticalBannerVM.BannerScale
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403724b0+0x203 <- fn 0x1403c0980+0x2bf <- TGCNoesisEventListener::vf16+0x3f
+    TUICombatResultScreenVM.Timer
+       TUIMainWindowManagerVM::vf5+0x56 <- fn 0x1404509d0+0x3e <- TGCNoesisEventListener::vf16+0x3f <- fn 0x1406c9a60+0x38a
+    TUITacticalBannerVM.ZIndex
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403c0980+0x37d <- TGCNoesisEventListener::vf16+0x3f <- fn 0x1406c9a60+0x38a
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403c0980+0x37d <- TGCNoesisEventListener::vf16+0x3f <- fn 0x1406c9a60+0x38a
+    TUIInWorldRisingPopupVM.RelativePosition
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1402706e0+0x55 <- fn 0x1403c4600+0x8a5 <- TGCNoesisEventListener::vf16+0x3f
+    TUISectorLabelCityVM.SiegeData
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403c56b0+0xce2 <- TGCNoesisEventListener::vf16+0x3f <- fn 0x1406c9a60+0x38a
+       TGCNoesisBaseVM::vf5+0x44 <- fn 0x1403c56b0+0xce2 <- TGCNoesisEventListener::vf16+0x3f <- fn 0x1406c9a60+0x38a
+    TUILeaderPortraitScreenVM.Events
+       TUIMainWindowManagerVM::vf5+0x56 <- fn 0x14043f0f0+0x288 <- fn 0x1404cca70+0x70 <- TGCNoesisEventListener::vf16+0x3f

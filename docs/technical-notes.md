@@ -1,0 +1,267 @@
+# Technical notes
+
+Developer-level details behind the findings in the [README](../README.md). Everything here was derived without debug
+symbols, from sampling profiles, hooks, RTTI names, assert texts and exported symbols. Names in the form `TClass::vfN` mean
+"virtual function slot N of the vtable of `TClass`". The method name is unknown in those cases.
+
+## Build identification
+
+| Module | PE TimeDateStamp | Notes |
+|---|---|---|
+| AOW4.exe | `0x6afc4f9b` (2026-11-17) | v1.17004.127390, 41.7 MB, preferred image base `0x140000000`, `DYNAMIC_BASE`, PDB referenced (`c:\.workspace\artifacts_steam\AOW4.pdb`) but not shipped. `.text` is SteamStub-encrypted on disk (`.bind` section) and decrypted at the entry point. |
+| Noesis.dll | `0x6707ea85` (2024-10-10) | 10,988 exported C++ symbols, no RTTI (classes via the 1,328 exported vtables `??_7…@6B@`). |
+
+All AOW4.exe addresses below are **RVAs**. Under Wine the image is loaded at its preferred base, so the virtual address is
+`0x140000000 + RVA`. Noesis addresses are RVAs in Noesis.dll.
+
+Engine: Triumph's Creator engine. Source paths found in assert texts: `AoW\AoWC`, `AoW\Game`, `Creator\GC`, `Creator\RE`
+(rendering), `Creator\EK` (kernel/memory).
+
+## Measurement setup
+
+- **Frame times:** MangoHud, enabled only for the game process (Proton `user_settings.py` with `MANGOHUD=1` and
+  `MANGOHUD_CONFIG=…,log_interval=0`). One CSV row per frame.
+- **Sampling profiles:** Linux `perf record -e cpu-clock` at 999 Hz with `--switch-events` (all threads), and main-thread
+  profiles at 249 Hz with `--user-callchains --call-graph dwarf,65528` (registers plus a 64 KB copy of the user stack per
+  sample, works with `perf_event_paranoid=2`). perf cannot unwind MSVC x64 code, so the stacks are unwound offline by
+  [`tools/perf-auswertung/stapel.py`](../tools/perf-auswertung/stapel.py) using `.pdata`/`UNWIND_INFO` of the loaded PE
+  modules (module bases from `/proc/<pid>/maps`). With 64 KB stack copies, 97 % of the samples unwind to the frame root
+  `TApplication::vf19` (RVA `0x1008c0`). With 32 KB it was 85 %.
+- **Naming:** the decrypted image was read from `/proc/<pid>/mem`. Functions are named via RTTI (16,340 class names),
+  vtable slots, assert texts with source file names, string references, and Noesis exports.
+- **Hooks:** a `version.dll` proxy (AOW4.exe imports `VERSION.dll`) with MinHook. Hooks are installed only after the
+  SteamStub decryption, when the expected bytes are present at the target address.
+- **Reproducible panning:** a fixed WASD sequence through a virtual uinput keyboard (20 s idle, then left/right/down/up
+  15 s each, twice). The arrow keys do not move the AoW4 camera.
+- **Benchmark save:** single player, turn ~107, autosave before the final battle. Battles were measured as replays of
+  auto-resolved battles. Auto-resolve results differ after every reload, so battle comparisons use per-event or per-frame
+  costs, not 1:1 repetitions.
+
+## The game's log format (`.clg`)
+
+Logs are in `Documents/Paradox Interactive/Age of Wonders 4/Logs/Game*.clg` (binary). Records:
+
+- `MSG ` + u32 length (= catlen + msglen + 41) + u64 µs since start + u64 thread ID + u32 level + u32 ? + u32 catlen +
+  u32 msglen + category + text.
+- `TNAM` records map thread IDs to names (u64 t, u64 tid, u32 length, name).
+- The start time is the file's creation time (accurate to 1 s).
+- `Tech/Timing: TApplication::ProcessFrame() not called for X seconds` is logged for main-thread stalls of **0.500 s or
+  more** (shortest value in 2,034 entries). Shorter stutter is invisible in the log.
+- `Tech/Memory` contains a memory statistic every ~30 s (working set, pagefile usage, mimalloc reserved/committed).
+
+## 1. World map: army model rebuild
+
+### Spike signature
+
+- Panning causes pairs of frames of 110–125 ms. The main thread runs 0.88 cores during a spike, 94 % of it in AOW4.exe
+  code. The render thread drops from 0.28 to 0.05 cores and the task threads from 3.5 to 1.0 cores.
+- Functions found almost only in spike frames, for example RVA `0x89f7ea` (inside `REModelFrameSet`, 8.4 % of spike samples
+  vs. 0.04 % in normal frames), `0xb58040`, `0x650ea0`, `0x790630`, `0x8f80d4`, `0x651d90`.
+- Named via assert texts and RTTI: `REModelFrameSet.h` (bone frames), `TGCAnimationSourceE::vf36` (`0x8d0900`),
+  `TGCAJointProcE::vf33` (procedural joints, `GCAJointProc.cpp`), `TGCAChainAnimationQuery`,
+  `TGCAFeatherControllerE::vf36` (`0x90d190`), `TGCAModelAnimationQuery`/`TGCACachedQuery::vf16` (`0x8c3a20`,
+  `GCACachedQuery.h`), quaternion and matrix code (`EQuat.cpp`, `EMatrixDefault.inl`).
+- Hook counts: in every spike, `TGCAnimationSourceE::vf36` is called for ~91 different objects (variant: 106), plus 37
+  feather controllers and ~420,000 `REModelFrameSet` accesses (`0x89f7c0`). In normal frames the count is 0. The objects
+  are new every time (8,010 different addresses in 150 s). One model is built per spike frame. Return address of the
+  calls: `0x8c295c`.
+- Stack snapshots show the recursive instantiation of the **animation controller graph** (`GCAnimationManager` "Initiating
+  a new controller", controller chain Steering → Shuffle → TagRelay → TemplateLayer → Follow …, ~240 levels of recursion).
+
+### Build path
+
+`TGCWorld::vf21` → `0x7edf90` → **`0x809720`** (`GCMViewer.cpp` update loop) → `0x60c310` (job dispatcher, parallel for)
+→ `0x60c000` → `0x6084c0` → **`0x80f250`** (per-view update, `GCMViewDefinition.cpp`, assert *"Animations are still active
+while we're invalidating!"*) → animation graph build.
+
+- `0x80f250` runs for ~2,375 views per frame, all called from `0x8098d9` on the main thread (17.4 million calls in 140 s).
+  The rebuild goes through the second caller `0x6084f0` (job runner calling a `std::function`): 554 rebuilds in 140 s,
+  187 different views, almost all built **once** when they come into view.
+- `0x809720` loops over all views (`[r14+0x90]`, count `[r14+0x98]`). Views with flag bits at `+0x158` (`0x7e` or `0x80`) or
+  `+0x159` bit 0 are put into a list (global at `0x26481d8`, count at `0x26481e8`) and processed in a parallel-for over the
+  job dispatcher (lambda vtable `0x1b79b68`). A large view is a single job, executed by the main thread itself. That is
+  why the spike is serial.
+- Tunables read in `0x809720` through `0x6083c0`/`0x608480` from a name/value store at `[0x2641d60]+0x238`:
+  `MAX_ANIMATION_UPDATES_PER_FRAME` (75/125/200 depending on animation quality) and `WAIT_FOR_ANIMATIONS` (bool, default 0).
+  They belong to the second parallel-for (running animations), not to the rebuild. 67 engine switches are queried in
+  total, none of them is set in the shipped configuration (`PFX_MAX_THREADS` = 9001, for example).
+
+### Destroy path
+
+`TStrategicHexWorld::vf22` → `TGCHexMap::vf19` (`0x784fe0`, frustum/octree search) → `0x793730` → `0x78c110`/`0x7911d0`
+(cells in a rectangle, `GCHexMap.cpp`) → `TStrategicHexCell::vf42` (`0x102b0f0`) → **`TStackE::UpdateModelPresence`**
+(`0xe591e0`) → **`TStackE::DestroyModel`** (`0xe24a20`) → `0x7ec090` → **`TGCMViewer::DestroyView`** (`0x7e7370`: finds the
+view in `[viewer+0x90]`, `RemoveAt` `0x607dc0`, destructor `0x7dba20(view, 0)`, free `0x506270`).
+
+All 23 large rebuilds in one run were destroyed later through exactly this path (return address `0x7ec0e2`), some of them
+after only 0.2–1.6 s (flickering at the view border). Median lifetime of new views: 9.1 s.
+
+### `TStackE::UpdateModelPresence(stack)` (`0xe591e0`)
+
+- `has = [stack+0x378] != 0` (army model).
+- `z = [[stack+0x100]+0x64]`: visibility state of the army's hex cell: 2 = in view, 1 = border, 0 = outside.
+- `want = (z == 2)`. At `z == 1` an existing model is kept, and a new one is only built if a per-frame budget
+  (`[0x8203c0(stack)+0x2a50] < 1`) allows it. That allows at most one build per frame at the border, hence the spike pairs.
+  `[stack+0x2d8] != 0` forces a model. `0xe54330(stack, 0)` (probably fog of war / visibility) and the player byte
+  `[0x769e90(stack)+0x28] != 0xff` must also match.
+- `want && !has` → `0xe13820` (build). `!want && has` → `0xe24a20` (destroy).
+
+### Why keeping models alive alone is expensive
+
+- Army view: `V = [[stack+0x378]+0xe0]`. `[V]` is the viewer pointer. Animation entries are `I = [V+0x148][j]`, with the count
+  at `[V+0x150]`. `0x7ec090(handle)`: if `V+0x150 == 0`, `DestroyView`, otherwise `V+0x158 |= 1` (deferred).
+- Animation selection (`0x8099b8` ff.): entry `I` is animated if `[I+0x1dc] == [viewer+0x14]` and `[I+0x1e1] != 0` and the
+  callback `[I+0x198]` agrees. The result goes to `I+0x1e2`, transitions via `I+0x108`/`[I+0xd0]`.
+- `I+0x1e1` is only set when the view is built (`GCMObject.cpp`, `0x7f3af0`). `[I+0x1dc]` is a viewer/scene ID
+  (`0x7ed610`), not a frame stamp. **So every existing army model is animated every frame, visible or not.** Keeping 30 more
+  models alive raised `REModelFrameSet` accesses from ~0.8 to ~7 million per second and the median frame time from 18.0
+  to 23.9 ms.
+
+### The fix (see [`src/fix.c`](../src/fix.c))
+
+- Hook on `UpdateModelPresence`: if the army has a model and `z == 0`, skip the original (the model stays), remember the
+  entries `I` of its view and their `I+0x1e1` values, and set `I+0x1e1 = 0` (frozen). When the army is in view again
+  (`z != 0`), restore the original values, but only if model, view and entries are still the same objects. Then the
+  original runs.
+- Hook on `DestroyModel`: forget the entry (death, merge, rebuild), write nothing back.
+- Limit: 256 kept armies by default (`KEEPALIVE_MAX`). In a 5.5-hour session the limit was reached after ~70 minutes.
+  No crashes and no stuck animations were noticed in about 15 hours of normal single-player play with the fix active.
+
+| Run (automated 2-minute pan) | > 80 ms | > 50 ms | > 33 ms | Median |
+|---|---|---|---|---|
+| Baseline (4 runs) | 14–19 | 16–22 | 60–83 | 17.5–18.4 ms |
+| Keep alive, no freeze | 3 | 8 | 155 | 23.9 ms |
+| Keep alive + freeze | 5 | 9 | 41 | 18.3 ms |
+
+Remaining spikes: 3 first builds (armies that never had a model) and 1 rebuild of unknown cause. One 217 ms frame at the
+end of each run (also present in the baseline) comes from the window focus change of the measurement script.
+
+## 2. XInput
+
+- AOW4.exe imports `XINPUT1_4.dll` statically and calls `XInputGetState` for all four user slots every frame.
+- Under Proton, `xinput1_4.dll` calls `getenv("SteamGameId")` on every call (part of Proton's Steam overlay support). Wine's
+  `getenv` compares the whole environment block case-insensitively. More than half of the XInput time is spent there.
+- Cost: 1.26 ms/frame in a large battle replay, 1.51 ms/frame (5.9 %) on the late-game world map.
+- Fix: inline hook on `xinput1_4!XInputGetState`. After a slot returns `ERROR_DEVICE_NOT_CONNECTED`, the hook returns that
+  value for `XINPUT_PAUSE_MS` (1000 ms) without calling the original. Connected slots are not affected.
+- Microsoft's own guidance: *"For performance reasons, don't call XInputGetState for an 'empty' user slot every frame."*
+  ([Getting Started With XInput](https://learn.microsoft.com/en-us/windows/win32/xinput/getting-started-with-xinput))
+
+## 3. Noesis binding fan-out
+
+### Internals (Noesis.dll `0x6707ea85`)
+
+- `BindingExpression::OnNotifyPropertyChanged(this, sender, args)` at `+0x43350` is called for **every** binding
+  expression attached to the sender, for every notification. Only inside does it check whether the notified property
+  is bound:
+  - Path entries at `[this+0x50]`, count `[this+0x58]`, 0x30 bytes each: source object at `+0`, property at `+0x10`
+    (its symbol at `+8`).
+  - `PropertyChangedEventArgs` = the property symbol at `+0`. Symbol 0 means "all properties". The indexer symbol is
+    compared at `+0x433eb` (`cmp ebx, [rip+…]` → global at `+0x41ad5c`).
+  - On a hit, it calls `+0x42e00` (not exported): set the target again (target object `[this+0x18]`, target dependency
+    property `[this+0x20]`, DP name = symbol `[dp+0x10]`).
+- `DependencyObject::NotifyPropertyChanged` (`+0x1b760`): the 6th argument says whether the value changed.
+- Symbol names: `SymbolManager::GetString` (`+0xb2f0`) reads the table `[Noesis+0x417890][id]`.
+- The fan-out dispatcher itself (`+0x2dba5`) costs only 0.1 ms/frame. The time is spent in `OnNotifyPropertyChanged`
+  itself and in the real target updates (~0.85 ms).
+
+### Probe results (large battle replay, 816 s, 26 fps)
+
+| View model | Notifications per frame | Bindings per instance | Calls per frame | Effective |
+|---|---|---|---|---|
+| `TUITacticalBannerVM` (unit banners) | ~100 (`RelativePosition` 38, `BannerScale` 30, `IndicatorAngleDeg` 16, `ZIndex` 7), 97–100 % real value changes | ~262 | ~25,500 | ~170 (0.7 %) |
+| `TUIInWorldRisingPopupVM` (floating texts) | `FadeValue` ~6 (~160 µs each, target `Grid.PopupOpacity`); `ContentControl.Type` 1.4/frame at 0.5 ms (template switch) | | | |
+
+Notifying code in the game: `TGCNoesisBaseVM::vf5` (`+0x44`) ← `0x3768d0` / `0x3724b0` / `0x3c0980` (banner update), and
+`TUIInWorldRisingPopupVM::vf7` ← `0x2706e0` (floating texts). There are **no redundant notifications**: the values really
+change. The waste is the fan-out to all bindings.
+
+### The fix
+
+A hook on `+0x43350` (after checking the module timestamp, the 16 entry bytes, and that the indexer comparison at `+0x9b`
+points to `+0x41ad5c`) only calls the original if `args` is null, the symbol is 0 or the indexer symbol, or a path entry
+has `source == sender` and `property == null || property.symbol == notified symbol`. In all other cases the disassembly
+shows that the original performs the same comparisons, a reference count getter and an idempotent type registration, and
+returns without effect. Measured: 5.01 → 2.38 ms/frame (inclusive) in the battle replay, 98.7–98.8 % of calls skipped.
+
+## 4. Floating combat texts and tooltips
+
+- Every floating text is a `UI.GC.Popup` (`Content/Title/UI/GC/Popup.xaml`) with six `ContentControl`s in
+  `TooltipContentControlStyle` (`Content/Title/UI/Resources/Tooltips.xaml`, lines 632–1087 in this build): collapsed
+  background variant, four shadow copies with `TintEffect` (±1 px, the outline) and the main text, each in its own
+  `ItemsControl`.
+- The style selects the template with 145 `DataTrigger`s bound to `(game:TooltipExtension.Type)` with
+  `RelativeSource Self` → 870 bindings per floating text.
+- Teardown chain: `UICollection<UIElement>::Remove` → `ItemContainerGenerator::OnItemRemoved` → `ContentPresenter::OnDestroy`
+  → destructor `TUIInWorldPopupV::vf0` → recursive `OnDestroy` of the tree, including `ItemsPresenter::InvalidateItemsHost`,
+  `DataTrigger::UnregisterBindings` with re-evaluation and `ItemCollection::Reset`. Cost **~18 ms per removed text**
+  (median 4 samples per block at 249 Hz, max. 37 ≈ 150 ms), ~3 removals per second in a large battle.
+- Inside the teardown (subtree of Noesis `+0x33050`): `DataTrigger::UnregisterBindings` 30 %,
+  `BindingExpression::OnDependencyPropertyChanged` 21 %, `DataTrigger::FindValue` 12 % (self),
+  `ItemsPresenter::InvalidateItemsHost` 54 % (inclusive).
+- Fading: `FadeValue` → inherited property `Grid.PopupOpacity` → `UpdateInheritedProp` over the whole popup tree,
+  8–9 times per second at ~4 ms.
+- Creation: `ApplyTemplate` / `Grid::OnInit` → `TUIInWorldPopupV::vf7` during layout and `OnLoaded`, ~2–3 ms per frame.
+  Popup management in the game around `0x3c4600`.
+- Fix 4 (XAML): `<DataTrigger Binding="{Binding (game:TooltipExtension.Type), RelativeSource={RelativeSource Self}}" Value="X">`
+  → `<Trigger Property="game:TooltipExtension.Type" Value="X">`, same order, same setters. Applied with
+  [`xaml-fix/xaml-fix.py`](../xaml-fix/xaml-fix.py). Original SHA-256 `a3296285…`, converted `f41e6e7e…`. The game reads the
+  XAML files loosely from the `Content` folder at startup.
+
+## 5. Battle frame breakdown
+
+Large battle replay (siege, `Siege_City_Tier3`, snow), 25.7 fps, main thread 39.0 ms/frame, frame root
+`TApplication::vf19` (`0x1008c0`), inclusive times:
+
+| Path | ms/frame |
+|---|---|
+| `TGCGameSession::vf32` → `TWorld::vf21` (simulation incl. UI events) | 12.1 |
+| … via `TPlayerManager::vf25` → `GCNoesisBroadcastManager` → `TGCNoesisEventListener::vf16`: unit banners (`TTacticalUnitBannerRecord`, "BannerScale"/"ShowCollapsed") | 5.2 |
+| … floating texts (`TUIInWorldPopupVM`) | 4.2 |
+| `TGCNoesisUIView::vf22` (Noesis layout, animation, `OnLoaded`) | 6.6 |
+| `TGameSession::vf35` (scene update: `TFXDefaultRenderer::vf16` 4.3, particles 1.3) | 6.5 |
+| `TFrontend::vf45` (render preparation, octree visibility `TGCERenderItemQuery` ~2) | 4.9 |
+| `TRERenderer::vf2` | 2.9 |
+| Noesis rendering | 2.3 |
+| `TIEPCInputManager::vf31` (input, incl. XInput 1.3) | 1.7 |
+
+Totals over all paths: floating texts 6.0 ms (15 %), banners 5.2 ms (13 %), XInput 1.3 ms. Noesis code as the leaf
+function: 40 % of the samples. `d3d12core` (vkd3d-proton) on the main thread: practically 0.
+
+Late-game world map (39.1 fps, 25.6 ms/frame, frame rate limit 60): simulation/UI events 5.1, render preparation 4.3, Noesis
+view 3.0, scene update 2.7, Noesis rendering 2.1, input 2.0 (XInput 1.5), renderer 1.5 ms.
+
+Older battle logs (22 replays) show 0.6–1.05 s hitches starting right after `Killing figure in slot: …`, followed by
+`Could not find bone with name 'Reins_Root' for a TransformController` and
+`Attempted to spawn a prop with a prop resource, but the resource was NULL`. That suggests a model rebuild after a figure dies,
+similar to the world map. Not yet profiled.
+
+## 6. Hitches when opening screens
+
+From 12 logs (2,018 hitches ≥ 0.5 s, 1,850 s):
+
+- Constant duration (median 0.65 s at turns 0–19, 0.74 s from turn 100; Spearman duration~turn 0.12), growing count
+  (~2 per turn early, 6–12 per turn from turn 40).
+- No relation to session length (Spearman 0.07) or memory (mimalloc reserved grows 5 → 8 GB per session, committed 3–5 GB;
+  Spearman 0.03).
+- Gap analysis of the main-thread log messages inside hitches: 73 % contain Noesis messages (mostly binding errors, i.e. a
+  XAML screen is being built), plus 3D scenes (`Leader View`, `UnitPanelScene`, `GCMScene`) and new
+  `Dedicated RenderTarget heap`s. The largest gaps come after `GetUsers` (multiplayer only), at the start of a hitch without
+  any message, and after `Failed to replace text with tag: {ProvinceImprovement.Name}`.
+- `TUISpellbookScreenVM::RefreshPages` (main thread): 138 of its 150 s fall into hitches, median 57 ms, p95 636 ms.
+- `TAIArmyMissionGenerator::Solve*` (314 s in total, max. 8.7 s) runs on task threads, 0 s of it inside a hitch.
+- Saving: `CreateBlob` (2.5 s) on a task thread, `StoreHexWorld` (0.4 s per save) on the main thread.
+- Multiplayer (Nakama): median 0.95 s vs. 0.70 s single player. `Nakama/Main: GetUsers: Calling Provider->GetUsers` is
+  called in bursts on the main thread (12,877 and 42,038 calls per session). Hitches with more than 20 such calls have a
+  median of 1.12 s.
+
+Not yet profiled with call stacks.
+
+## Other observations
+
+- The game ships its own allocators: `TEHeapDLMalloc`, `TEHeapRPMallocShared` and a statically linked older mimalloc.
+- `OptickCore.dll` is in the game folder, and AOW4.exe contains the string `DX_PROFILING_OPTICK`, but AOW4.exe does not
+  import the DLL statically.
+- `DotNetBindings.dll` (53 MB) is native code despite its name.
+- The game logs many warnings per battle (e.g. `ResourceTacticalBanner.dict.xaml` binding errors 686 times per battle). Their
+  cost has not been measured.

@@ -1,0 +1,44 @@
+klein: Noesis 5.50 ms pro Bild = 33.2 % des Hauptthreads
+gross: Noesis 11.48 ms pro Bild = 36.3 % des Hauptthreads
+
+Funktion (Name = Export am Funktionsanfang, sonst nächster Export davor mit +Abstand)      klein     gross
+  0x01c3c0 ~DependencyObject::StaticFillClassType+0x1bc                                       0.72      1.47
+  0x000000 (ohne pdata)                                                                       0.55      1.07
+  0x043350 BindingExpression::OnNotifyPropertyChanged                                         0.20      0.95
+  0x0433a6 ~BindingExpression::OnNotifyPropertyChanged+0x56                                   0.14      0.60
+  0x01b500 DependencyObject::InternalGetValue                                                 0.30      0.58
+  0x043280 BindingExpression::OnDependencyPropertyChanged                                     0.31      0.46
+  0x038090 ~BaseSetter::StaticFillClassType+0x5e8                                             0.24      0.39
+  0x002b20 Cast                                                                               0.12      0.21
+  0x138720 ~RenderOptions::StaticFillClassType+0x4c20                                         0.11      0.20
+  0x075286 ~DataTrigger::FindValue+0x6                                                        0.10      0.18
+  0x20b560 ~TimelineGroup::StaticFillClassType+0x181c                                         0.03      0.17
+  0x01c320 ~DependencyObject::StaticFillClassType+0x11c                                       0.08      0.14
+  0x02ce50 ~W4SweepDirection::?$TypeEnumFiller::GetType+0x1194                                0.02      0.13
+  0x01b6a0 DependencyObject::InternalGetBaseValue                                             0.02      0.12
+  0x114c80 Panel::GetVisualChild                                                              0.06      0.12
+  0x01cf90 ~Viewbox::GetVisualChildrenCount+0x10                                              0.07      0.11
+  0x01d615 ~Viewbox::GetVisualChildrenCount+0x695                                             0.06      0.11
+  0x037e40 ~BaseSetter::StaticFillClassType+0x398                                             0.06      0.11
+  0x01b1b0 DependencyObject::InternalInvalidateProperty                                       0.03      0.11
+  0x01b5e0 DependencyObject::InternalGetValue                                                 0.04      0.10
+  0x135a30 ~RenderOptions::StaticFillClassType+0x1f30                                         0.04      0.09
+  0x02dba5 ~BitmapSource::GetFormat+0x455                                                     0.04      0.09
+  0x01c3a0 ~DependencyObject::StaticFillClassType+0x19c                                       0.05      0.08
+  0x13a460 ~RenderOptions::StaticFillClassType+0x6960                                         0.06      0.08
+  0x00bba0 TypeClass::IsDescendantOf                                                          0.04      0.07
+  0x032d00 BaseCollection::GetComponent                                                       0.02      0.07
+  0x1d5750 ClockGroup::Tick                                                                   0.02      0.06
+  0x135c51 ~RenderOptions::StaticFillClassType+0x2151                                         0.05      0.06
+  0x20bfe0 ~TimelineGroup::StaticFillClassType+0x229c                                         0.01      0.06
+  0x01e2c0 DependencyProperty::GetMetadata                                                    0.03      0.06
+  0x1acaa0 Visual::RaiseSubtreeDrawingCommandsChanged                                         0.02      0.05
+  0x01a710 DependencyObject::InternalSetValue                                                 0.03      0.05
+  0x28f300 ~Thickness::TryParse+0x6c940                                                       0.04      0.05
+  0x1622c0 ~Style::StaticFillClassType+0x518                                                  0.01      0.04
+  0x041de0 BindingExpression::CheckConverter                                                  0.02      0.04
+  0x01e303 ~DependencyProperty::GetMetadata+0x43                                              0.03      0.04
+  0x00bdea ~TypeClass::CollapseAncestors+0x1a                                                 0.03      0.04
+  0x07c961 ~DrawingContext::GetClassType+0x419                                                0.03      0.04
+  0x00214b ~Boxing::BoxingAllocate+0x14b                                                      0.01      0.04
+  0x165c40 TemplateBindingExpression::OnTemplatedParentPropertyChanged                        0.02      0.04

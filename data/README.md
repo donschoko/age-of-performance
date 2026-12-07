@@ -1,0 +1,33 @@
+# Measurement data
+
+Selected raw data behind the numbers in the [README](../README.md). All runs use the benchmark save (single player,
+turn ~107) on the test system described in the README. The evaluation outputs (`*.txt`, `*.log`) are in German, as produced
+by the tools in [`../tools/`](../tools/).
+
+## Frame times (MangoHud CSV, one row per frame)
+
+| File | Run | Configuration |
+|---|---|---|
+| `mangohud/AOW4_2026-11-23_11-52-47.csv` | Automated 2-minute world map pan | **Baseline** (measurement DLL v4.1, counters only, no fix) |
+| `mangohud/AOW4_2026-11-23_12-36-49.csv` | Same pan | Keep alive only (v7): fewer spikes, but median 23.9 ms |
+| `mangohud/AOW4_2026-11-23_14-15-52.csv` | Same pan | **Keep alive + freeze** (v10, logic of the world map fix) |
+| `mangohud/AOW4_2026-12-05_11-56-22.csv` | World map 180 s (hand panning) + battle replay 400 s | Fix DLL v1 (world map fix only) = "before" for fixes 2 and 3 |
+| `mangohud/AOW4_2026-12-05_12-24-26.csv` | Same sequence | Fix DLL v2 (world map fix + XInput throttle + binding prefilter) = "after" |
+
+Columns: `fps, frametime` (ms), CPU/GPU load and temperatures, memory, `elapsed` (ns since recording start). The panning
+phases of the automated runs: 20 s idle, then left/right/down/up for 15 s each, twice. `schwenk-auto-v10.log` contains the
+timestamps of the v10 run.
+
+## Evaluation outputs
+
+| File | Content |
+|---|---|
+| `haenger-alle.csv` | All main-thread hitches ≥ 0.5 s from 12 game logs (15–22 Nov 2026): session, game ID, time, duration, turn, memory statistics, last log message before the hitch |
+| `kampf-perf-1.txt`, `kampf-perf-2.txt` | Battle replay profiles (perf, flat): per-module and per-function time per frame, large and small battle |
+| `kampf-teilsysteme-1.txt` | Battle replay: time per subsystem (UI, renderer, particles …) |
+| `kampf-noesis-1.txt`, `kampf-noesis-2.txt` | Noesis.dll functions by time per frame |
+| `ui-sonde-1.txt` | UI probe (measurement DLL v11): binding notifications per view-model class and property, per frame |
+| `fix-status-v2-2026-12-05.txt` | Status file of the fix DLL v2 in a 5.5-hour session (German messages of the pre-release version): share of throttled XInput calls and skipped binding notifications |
+
+Not included: perf recordings (several GB, they contain stack memory of the game process), memory images of the game
+(game code), game logs with account data.
