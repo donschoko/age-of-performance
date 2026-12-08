@@ -19,6 +19,8 @@ official patch for everyone.
 - [Goal](#goal)
 - [Test system](#test-system)
 - [Results at a glance](#results-at-a-glance)
+- [Feedback from players](#feedback-from-players)
+- [Known limitations](#known-limitations)
 - [Problem areas in detail](#problem-areas-in-detail)
 - [Ruled out](#ruled-out)
 - [Tools used to find the causes](#tools-used-to-find-the-causes)
@@ -70,7 +72,7 @@ XInput problem is worse under Proton, but the polling pattern behind it also goe
 
 | # | Problem area | Where you notice it | Status | Before → after |
 |---|---|---|---|---|
-| 1 | Army models are destroyed and rebuilt while panning | World map stutter: 2 frames of 110–125 ms each, every few seconds of panning | **Fixed** (DLL) | Frames > 80 ms per 2-minute automated pan: **14–19 → 5**; > 50 ms: 16–22 → 9; > 33 ms: 60–83 → 41; median frame time unchanged (17.5–18.4 → 18.3 ms) |
+| 1 | Army models are destroyed and rebuilt while panning | World map stutter: 2 frames of 110–125 ms each, every few seconds of panning | **Fixed** (DLL), see [Known limitations](#known-limitations) | Frames > 80 ms per 2-minute automated pan: **14–19 → 5**; > 50 ms: 16–22 → 9; > 33 ms: 60–83 → 41; median frame time unchanged (17.5–18.4 → 18.3 ms) |
 | 2 | XInput: all four controller slots are polled every frame | Constant cost in every frame | **Fixed** (DLL) | **1.26 → 0.04 ms/frame** (battle), **1.51 → 0.03 ms/frame** (world map) |
 | 3 | Noesis notifies *every* binding of a view model on *every* property change | Large battles (unit banners) | **Improved** (DLL) | `OnNotifyPropertyChanged` **5.01 → 2.38 ms/frame** in a large battle replay |
 | 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | **Fix applied** (XAML), visually verified in 5.5 h of play, **effect not yet measured** | – |
@@ -92,6 +94,46 @@ auto-resolved battles never play out the same way twice, and hand panning differ
 
 In a 5.5-hour session with the fix DLL, the XInput throttle answered 97.8 % of 3.5 million XInput calls, and the binding
 prefilter skipped 98.8 % of 1.15 billion binding notifications. Neither caused any visible change.
+
+## Feedback from players
+
+First reports after the release of v2.1.0 (December 2026). These are single runs by hand on other machines and other save
+games. They are less precise than the automated benchmark above, but they confirm the world map fix on very different
+hardware.
+
+| System | Test | Result |
+|---|---|---|
+| Linux (CachyOS, GE-Proton 11-15), Ryzen 7 7800X3D, Radeon RX 6800 XT, 3440×1440, save at turn 145 | World map panning, 1 minute | Median fps **+11.4 %**, p10–p50 +10–15 % (baseline about 35 fps). p1 and p0.1 stay in single digits with and without the DLL (see below). |
+| same | Auto-resolved battle, 4 minutes | Mean fps +2.1 %, p25–p99 +2–6 % (baseline about 75 fps) |
+| Windows | World map panning, by feel | Noticeably smoother: a short hitch every 10–15 s instead of every 3–5 s |
+
+The Windows report is the **first confirmation that the DLL works on Windows**.
+
+About the remaining hitches:
+
+- **First builds.** The world map fix only helps when an army comes back into view. The first time an army appears after
+  loading a save, its model is still built from scratch. A short pan right after loading is therefore the worst case for
+  the fix, and the slowest 1 % of frames hardly changes.
+- One minute of panning gives about 2,100 frames. p1 then rests on about 21 frames and p0.1 on about 2, so these values
+  vary a lot between runs.
+- Frames at 1–4 fps (250–1000 ms) take longer than the build spikes measured here (110–125 ms). They may be several first
+  builds in one frame or something else. Finding out needs logs from an affected machine.
+
+More reports are welcome as [issues](https://github.com/donschoko/age-of-performance/issues), ideally with
+`AgeOfPerformance-status.txt` and the game's logs (`Documents/Paradox Interactive/Age of Wonders 4/Logs/*.clg`; under
+Proton inside the prefix `steamapps/compatdata/1669000/pfx/drive_c/users/steamuser/`).
+
+## Known limitations
+
+- **World map: first builds are not covered.** An army that has never had a model since the save was loaded is still
+  built from scratch when it comes into view (see above).
+- **World map: the table of kept armies fills up in long sessions.** The DLL keeps at most `KEEPALIVE_MAX` armies
+  (default 256). In a 5.5-hour session the table was full after 50–70 minutes and stayed full until the end. From then on,
+  armies that leave the view are destroyed as without the fix, so the world map fix only works for the armies already
+  kept. Raising `KEEPALIVE_MAX` to 512 delays this, but its memory and frame-time cost has not been measured. Planned for
+  the next version: release the longest-kept army instead of keeping no new ones.
+- **Multiplayer** has not been tested (see [Multiplayer](#multiplayer)).
+- **Game updates** switch the DLL off until a new build is published (see [After a game update](#after-a-game-update)).
 
 ## Problem areas in detail
 
@@ -309,10 +351,11 @@ Download `AgeOfPerformance-v2.1.0.zip` from the [releases page](https://github.c
    Use `python3 xaml-fix.py status` to check and `python3 xaml-fix.py revert` to undo. If the game is installed elsewhere,
    add `--game-dir "/path/to/Age of Wonders 4"`.
 
-### Windows (untested)
+### Windows
 
-The DLL should work on Windows the same way, because the game loads `version.dll` from its own folder first. **This has not
-been tested yet.** Feedback via an issue is very welcome.
+The DLL works on Windows the same way, because the game loads `version.dll` from its own folder first. One player has
+confirmed this (see [Feedback from players](#feedback-from-players)). It was not tested on Windows during development, so
+feedback via an issue is very welcome.
 
 1. Copy `version.dll` and `AgeOfPerformance.ini` into the game folder next to `AOW4.exe`
    (usually `C:\Program Files (x86)\Steam\steamapps\common\Age of Wonders 4`). No launch options are needed.
@@ -370,6 +413,9 @@ which should match [`bin/SHA256SUMS`](bin/SHA256SUMS) when built with the same c
 
 Planned or open, roughly in order of priority:
 
+- **World map: full table of kept armies (next version).** When the table is full, release the longest-kept army instead
+  of keeping no new ones (see [Known limitations](#known-limitations)). Measure the memory and frame-time cost of 256 and
+  512 kept armies.
 - **Measure the tooltip fix (4)**: same benchmark as for fixes 2 and 3. Expected: fewer and shorter teardown spikes of
   floating texts.
 - **Floating texts: reuse instead of rebuild.** Pool the popups or make their teardown cheaper (~18 ms per removed text,
@@ -381,11 +427,13 @@ Planned or open, roughly in order of priority:
 - **3D preparation in battles**: FX renderer lists (4.3 ms), octree visibility queries, particles.
 - **Battle replays**: hitches after a figure dies (suspected model rebuild, as on the world map), and at the start and end
   of a replay.
-- **World map**: first builds of armies that never had a model (the remaining spikes). In long sessions the limit of
-  256 kept armies was reached after about 70 minutes. Find out whether a higher limit costs memory or frame time.
+- **World map: first builds** of armies that never had a model (the remaining spikes). Find out whether part of the build
+  work repeats for every army with the same model template (a cache would help) or whether only building ahead of the
+  camera or spreading the build over several frames is possible.
 - **Multiplayer**: `Nakama GetUsers` bursts on the main thread, test the DLL in multiplayer.
 - **Saving**: `StoreHexWorld` on the main thread (0.4 s per save).
-- **Windows cross-check**: the same benchmark under Windows, with Windows Performance Analyzer or Superluminal.
+- **Windows cross-check**: one player confirmed that the DLL works on Windows. Still open: the same benchmark under
+  Windows, with Windows Performance Analyzer or Superluminal.
 - **More hardware**: results from other CPUs (especially desktop CPUs with boost) are welcome as issues.
 
 ## For Triumph Studios
