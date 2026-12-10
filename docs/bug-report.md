@@ -51,6 +51,8 @@ without any visible change in the game. Everything (measurements, analysis, sour
    *Proof of concept:* equivalent property triggers (`<Trigger Property="game:TooltipExtension.Type" …>`) in `Tooltips.xaml`.
    It looks identical (verified in 5.5 hours of play). Its effect has not been measured yet.
    *Suggestion:* use property triggers, pool the popups, draw the outline with one effect.
+   *Added 2026-12-10, after posting:* with game build 127936 the property triggers break plain-text (`ParsedText`)
+   tooltips; they show an empty unit tooltip. The conversion is withdrawn for that build (details in the README, section 4).
 
 5. **Hitches when opening screens (not yet analysed in depth).** 0.5–2.4 s freezes, median ~0.7 s, from 2 per turn early
    to **6–12 per turn after turn 40**. The duration is constant and a restart does not help. `TUISpellbookScreenVM::RefreshPages`,

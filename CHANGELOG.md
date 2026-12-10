@@ -2,6 +2,17 @@
 
 All versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`).
 
+## Unreleased – 2026-12-10
+
+- **Tooltip fix (4) withdrawn for game build v1.017.005.127936** (AOW4.exe `0x6b18160d`): with this build the converted
+  `Tooltips.xaml` breaks plain-text (`ParsedText`) tooltips, e.g. most top-bar buttons show an empty unit tooltip.
+  Original file 0 of 16 top-bar tooltips broken, converted 11 of 16. Revert with `xaml-fix.py revert`.
+- `xaml-fix.py`: reads the game build from `AOW4.exe`, refuses `apply` on any build other than v1.17004.127390 (`--force`
+  for tests only), and `status` warns if the converted file is in place on another build.
+- Documentation: the world map fix switches itself off with build 127936 (new addresses needed); the XInput throttle and the
+  binding prefilter depend only on `Noesis.dll` (unchanged) and keep working (30 minutes with build 127936).
+- No change to the DLL.
+
 ## v2.1.0 – 2026-12-07 (first public release)
 
 - Settings file `AgeOfPerformance.ini` and status file `AgeOfPerformance-status.txt` now live next to the DLL (game folder)

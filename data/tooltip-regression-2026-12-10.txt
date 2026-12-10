@@ -1,0 +1,27 @@
+Tooltip fix (4) with game build v1.017.005.127936 (AOW4.exe TimeDateStamp 0x6b18160d), 2026-12-10
+Benchmark save (turn 113), world map, no mods, fix DLL not loaded. The 16 icons of the top bar are hovered one after
+another (~2.2 s each). A tooltip counts as broken if the screenshot contains >= 8 blocks of 16x16 pixels that are
+(almost) pure black: the four empty "Defense structures" boxes of the misplaced unit template give 16-24 such blocks,
+a normal world map screenshot gives 0.
+
+icon (x,y on 1920x1080)   converted Tooltips.xaml (f41e6e7e...)   original Tooltips.xaml (a3296285...)
+00 (50,62)    spell being cast     0  ok                          0  ok
+01 (140,62)   empire development   16 BROKEN                      0  ok
+02 (232,62)                        0  ok                          0  ok
+03 (302,62)   diplomacy overview   24 BROKEN                      0  ok
+04 (352,62)                        24 BROKEN                      0  ok
+05 (400,62)   hero overview        0  ok                          0  ok
+06 (447,62)                        24 BROKEN                      0  ok
+07 (497,62)                        24 BROKEN                      0  ok
+08 (545,62)   armies               24 BROKEN                      0  ok
+09 (590,62)   vassal mobilisation  0  ok                          0  ok
+10 (1680,50)                       16 BROKEN                      0  ok
+11 (1715,50)                       18 BROKEN                      0  ok
+12 (1835,50)                       16 BROKEN                      0  ok
+13 (1878,50)                       16 BROKEN                      0  ok
+14 (1846,14)                       18 BROKEN                      0  ok
+15 (1895,14)                       18 BROKEN                      0  ok
+total                              11 of 16 broken                0 of 16 broken
+
+Combat preview (army selected, hovering the besieged city) was correct in both runs ("Siege of ...", defense structures
+with icons, 7187 : 5436). Unit card, resource (gold), map hex and faction tooltips were correct in both runs.

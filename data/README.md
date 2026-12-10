@@ -28,6 +28,7 @@ timestamps of the v10 run.
 | `kampf-noesis-1.txt`, `kampf-noesis-2.txt` | Noesis.dll functions by time per frame |
 | `ui-sonde-1.txt` | UI probe (measurement DLL v11): binding notifications per view-model class and property, per frame |
 | `fix-status-v2-2026-12-05.txt` | Status file of the fix DLL v2 in a 5.5-hour session (German messages of the pre-release version): share of throttled XInput calls and skipped binding notifications |
+| `tooltip-regression-2026-12-10.txt` | Tooltip fix (4) with game build 127936: automated hover test of the 16 top-bar icons, converted vs. original `Tooltips.xaml` (11 of 16 vs. 0 of 16 broken) |
 
 Not included: perf recordings (several GB, they contain stack memory of the game process), memory images of the game
 (game code), game logs with account data.

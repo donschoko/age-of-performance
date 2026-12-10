@@ -10,6 +10,7 @@ symbols, from sampling profiles, hooks, RTTI names, assert texts and exported sy
 |---|---|---|
 | AOW4.exe | `0x6afc4f9b` (2026-11-17) | v1.17004.127390, 41.7 MB, preferred image base `0x140000000`, `DYNAMIC_BASE`, PDB referenced (`c:\.workspace\artifacts_steam\AOW4.pdb`) but not shipped. `.text` is SteamStub-encrypted on disk (`.bind` section) and decrypted at the entry point. |
 | Noesis.dll | `0x6707ea85` (2024-10-10) | 10,988 exported C++ symbols, no RTTI (classes via the 1,328 exported vtables `??_7…@6B@`). |
+| AOW4.exe (update) | `0x6b18160d` (2026-12-08) | v1.017.005.127936, Steam build 27234441. Not yet analysed. Changed: `AOW4.exe`, `DotNetBindings.dll`, many content files and four XAML files (`OptionsScreen`, `IntroScreen`, `SectorLabelEconomy.dict`, `StrategicOperationLaunchScreen`). Unchanged: `Noesis.dll`, `Tooltips.xaml`. |
 
 All AOW4.exe addresses below are **RVAs**. Under Wine the image is loaded at its preferred base, so the virtual address is
 `0x140000000 + RVA`. Noesis addresses are RVAs in Noesis.dll.
@@ -207,6 +208,23 @@ returns without effect. Measured: 5.01 → 2.38 ms/frame (inclusive) in the batt
   → `<Trigger Property="game:TooltipExtension.Type" Value="X">`, same order, same setters. Applied with
   [`xaml-fix/xaml-fix.py`](../xaml-fix/xaml-fix.py). Original SHA-256 `a3296285…`, converted `f41e6e7e…`. The game reads the
   XAML files loosely from the `Content` folder at startup.
+
+### Regression of fix 4 with build 127936 (2026-12-10)
+
+- Symptom: tooltips of type `ParsedText` (13 type assignments in `Strategic/TopBarScreen.xaml` alone, plain-text buttons
+  elsewhere) show the template of the **`Unit`** trigger with an empty data context. Visible parts: four placeholder boxes
+  (`SmallEmptyDefenseStructure`) under `INTERFACE@TEXT@DEFENSE_STRUCTURES`, HP and XP fields without numbers, "Morale:",
+  "AND MORE", movement ":/", "Inspect". Typed tooltips (`Unit`, `IncomeResource`, `HeroCap`, `Shield`, `CombatPreview`
+  via `InWorldStrategicCombatPopupVM`, map hexes) are correct. The game log shows no Noesis error for it.
+- Reproduction: benchmark save, world map, hover the 16 icons of the top bar one after another (~2.2 s each), detect the
+  black boxes automatically (16×16 blocks with all pixels ≤ 6 of 255). Original `Tooltips.xaml`: 0 of 16 broken.
+  Converted: 11 of 16 (the 5 correct ones are typed tooltips). Same session, same save, game restarted between the runs.
+- The update changed neither `Tooltips.xaml` nor `Noesis.dll`. The difference must come from `AOW4.exe` /
+  `DotNetBindings.dll`, e.g. the order in which `TooltipExtension.Type`, `DataContext` and the style are set, or reused
+  tooltip controls. A property trigger that keeps the `Unit` match although the type is now `ParsedText` would explain the
+  picture. This is a hypothesis; the DataTrigger version re-evaluates through its binding and is not affected.
+- `xaml-fix.py` reads the PE TimeDateStamp of `AOW4.exe` from the file header (readable despite SteamStub) and refuses to
+  apply the conversion on builds other than `0x6afc4f9b`.
 
 ## 5. Battle frame breakdown
 
