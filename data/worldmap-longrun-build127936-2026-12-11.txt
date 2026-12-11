@@ -1,0 +1,52 @@
+World map fix v2.2.0: 15-minute pans, game build 1.017.005.127936, 2026-12-10/11
+Same save (turn 113), fresh game start per run, automated WASD pan with growing reach: 6 steps x (left, right, down, up),
+15/30/45/60/45/30 s per direction (30 ms key press per 250 ms), MangoHud frame times, 60 fps limit, no mods.
+Memory: VmRSS + VmSwap of AOW4.exe every 5 s (16 GB RAM with zram swap). Run order as listed.
+
+=== fix on, KEEPALIVE_MAX=256
+step  reach  frames>33ms  >50ms  >80ms  longest
+   1   15 s            5      0      0    47 ms
+   2   30 s           25      6      3   109 ms
+   3   45 s           16      3      2    96 ms
+   4   60 s            5      0      0    46 ms
+   5   45 s            6      1      0    58 ms
+   6   30 s            4      0      0    41 ms
+total: 53937 frames, median 16.7 ms, >33 ms 61, >50 ms 10, >80 ms 5, longest 109 ms
+memory: RSS+swap max 8652 MB, RSS max 8652 MB
+Summary after 5 min: XInput 60480 calls, 59428 throttled (98.3 %); prefilter 3446671 calls, 3361170 skipped (97.5 %); world map 57 armies kept
+  world map details: 106 times kept, 49 came back into view, 301646 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+Summary after 10 min: XInput 132484 calls, 130243 throttled (98.3 %); prefilter 4609380 calls, 4495902 skipped (97.5 %); world map 67 armies kept
+  world map details: 172 times kept, 105 came back into view, 1466416 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+Summary after 15 min: XInput 204516 calls, 201084 throttled (98.3 %); prefilter 5484758 calls, 5348374 skipped (97.5 %); world map 67 armies kept
+  world map details: 256 times kept, 189 came back into view, 2651411 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+
+=== fix off (KEEPALIVE=0)
+step  reach  frames>33ms  >50ms  >80ms  longest
+   1   15 s           13      2      0    74 ms
+   2   30 s           26      6      3   113 ms
+   3   45 s           42     18     18   132 ms
+   4   60 s            8      0      0    44 ms
+   5   45 s            9      1      0    52 ms
+   6   30 s            6      0      0    42 ms
+total: 53856 frames, median 16.7 ms, >33 ms 104, >50 ms 27, >80 ms 21, longest 132 ms
+memory: RSS+swap max 9109 MB, RSS max 9109 MB
+Summary after 5 min: XInput 58844 calls, 57812 throttled (98.2 %); prefilter 3068719 calls, 2990843 skipped (97.5 %); world map 0 armies kept
+Summary after 10 min: XInput 130340 calls, 128120 throttled (98.3 %); prefilter 5282497 calls, 5154123 skipped (97.6 %); world map 0 armies kept
+Summary after 15 min: XInput 202340 calls, 198928 throttled (98.3 %); prefilter 6124788 calls, 5974160 skipped (97.5 %); world map 0 armies kept
+
+=== fix on, KEEPALIVE_MAX=32 (eviction all the time)
+step  reach  frames>33ms  >50ms  >80ms  longest
+   1   15 s            6      0      0    48 ms
+   2   30 s           23      3      3   111 ms
+   3   45 s           20      5      4   122 ms
+   4   60 s            5      1      0    53 ms
+   5   45 s            5      0      0    42 ms
+   6   30 s            3      0      0    36 ms
+total: 53939 frames, median 16.7 ms, >33 ms 62, >50 ms 9, >80 ms 7, longest 122 ms
+memory: RSS+swap max 9208 MB, RSS max 9208 MB
+Summary after 5 min: XInput 59004 calls, 57976 throttled (98.3 %); prefilter 3121132 calls, 3042916 skipped (97.5 %); world map 32 armies kept
+  world map details: 89 times kept, 49 came back into view, 259795 re-checks while kept, 8 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+Summary after 10 min: XInput 130800 calls, 128580 throttled (98.3 %); prefilter 4658629 calls, 4544602 skipped (97.6 %); world map 32 armies kept
+  world map details: 176 times kept, 96 came back into view, 817201 re-checks while kept, 48 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+Summary after 15 min: XInput 202824 calls, 199412 throttled (98.3 %); prefilter 5581198 calls, 5443022 skipped (97.5 %); world map 32 armies kept
+  world map details: 260 times kept, 180 came back into view, 1370084 re-checks while kept, 48 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction

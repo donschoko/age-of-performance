@@ -12,10 +12,14 @@ official patch for everyone.
 > The fix DLL modifies the running game process. Use it in single player and at your own risk. No game files are
 > distributed in this repository.
 
-> **Game update v1.017.005 (build 127936, 2026-12-08):** the world map fix switches itself off with this build until a
-> new release supports it. The XInput throttle and the binding prefilter keep working (they only depend on `Noesis.dll`,
-> which the update did not change). **Do not use the tooltip fix (4) with this build: it breaks plain-text tooltips.**
-> If you applied it, run `xaml-fix.py revert` or let Steam verify the game files. Details: [Known limitations](#known-limitations).
+> **Game update v1.017.005 (build 127936, 2026-12-08):** supported by **v2.2.0** (2026-12-11), which also fixes the full
+> table of kept armies in long sessions (eviction). v2.2.0 is in this repository ([`bin/version.dll`](bin/version.dll),
+> [`config/AgeOfPerformance.ini`](config/AgeOfPerformance.ini)); the release package follows after a longer play test.
+> v2.1.0 switches the world map fix off on this build, the other two fixes keep working.
+> **Tooltip fix (4): use the new version 2 of `xaml-fix.py`** (2026-12-11). Version 1 (in the v2.1.0 package) breaks
+> plain-text tooltips on this build; version 2 fixes that and is measured: hovering tooltips, frames over 33 ms 66–69 → 0.
+> If you applied version 1, simply run the new `xaml-fix.py apply` (it switches automatically) or `revert`.
+> Details: [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused).
 
 ---
 
@@ -77,10 +81,10 @@ XInput problem is worse under Proton, but the polling pattern behind it also goe
 
 | # | Problem area | Where you notice it | Status | Before → after |
 |---|---|---|---|---|
-| 1 | Army models are destroyed and rebuilt while panning | World map stutter: 2 frames of 110–125 ms each, every few seconds of panning | **Fixed** (DLL), see [Known limitations](#known-limitations) | Frames > 80 ms per 2-minute automated pan: **14–19 → 5**; > 50 ms: 16–22 → 9; > 33 ms: 60–83 → 41; median frame time unchanged (17.5–18.4 → 18.3 ms) |
+| 1 | Army models are destroyed and rebuilt while panning | World map stutter: 2 frames of 110–125 ms each, every few seconds of panning | **Fixed** (DLL), see [Known limitations](#known-limitations) | Frames > 80 ms per 2-minute automated pan: **14–19 → 5**; > 50 ms: 16–22 → 9; > 33 ms: 60–83 → 41; median frame time unchanged (17.5–18.4 → 18.3 ms). Build 127936 (v2.2.0, 3-minute pan): > 50 ms **9 → 0**, longest frame 76–81 → 49 ms |
 | 2 | XInput: all four controller slots are polled every frame | Constant cost in every frame | **Fixed** (DLL) | **1.26 → 0.04 ms/frame** (battle), **1.51 → 0.03 ms/frame** (world map) |
 | 3 | Noesis notifies *every* binding of a view model on *every* property change | Large battles (unit banners) | **Improved** (DLL) | `OnNotifyPropertyChanged` **5.01 → 2.38 ms/frame** in a large battle replay |
-| 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | **Withdrawn** for build 127936: breaks plain-text tooltips (see [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)). Worked in 5.5 h of play with 127390, effect never measured | – |
+| 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | Version 2 (2026-12-11, build 127936): hovering the top bar, frames > 33 ms **66 / 69 → 0 / 0**, > 25 ms 174 / 170 → 88 / 85, time over the 60 fps budget −21 % ([data](data/tooltip-fix-v2-build127936-2026-12-11.txt)). Version 1 broke plain-text tooltips on 127936 | Floating combat texts in battles not measured yet |
 | 5 | Hitches when opening screens (city, spellbook, leader …) | 0.5–2.4 s freezes, 6–12 per turn in the late game | **Open** | – |
 | 6 | Battles: CPU-bound frame rate (UI and 3D preparation) | Large battles at ~26 fps with the GPU at 35 % | **Partly improved** by 2–4, rest open | – |
 
@@ -132,22 +136,26 @@ Proton inside the prefix `steamapps/compatdata/1669000/pfx/drive_c/users/steamus
 
 - **World map: first builds are not covered.** An army that has never had a model since the save was loaded is still
   built from scratch when it comes into view (see above).
-- **World map: the table of kept armies fills up in long sessions.** The DLL keeps at most `KEEPALIVE_MAX` armies
-  (default 256). In a 5.5-hour session the table was full after 50–70 minutes and stayed full until the end. From then on,
-  armies that leave the view are destroyed as without the fix, so the world map fix only works for the armies already
-  kept. Raising `KEEPALIVE_MAX` to 512 delays this, but its memory and frame-time cost has not been measured. Planned for
-  the next version: release the longest-kept army instead of keeping no new ones.
+- **World map: full table of kept armies (fixed in v2.2.0).** The DLL keeps at most `KEEPALIVE_MAX` armies (default 256).
+  With v2.1 the table was full after 50–70 minutes in a 5.5-hour session and stayed full, so from then on new armies were
+  destroyed as without the fix. v2.2.0 hands the army that has been off-screen the longest back to the game instead
+  (`EVICT=1`), so the fix keeps working for the armies near the camera. v2.2.0 has passed automated tests (eviction stress
+  test, A/B pans, three 15-minute pans), a long play session with it is still pending. The memory and frame-time cost of 512 kept armies has not
+  been measured.
 - **Multiplayer** has not been tested (see [Multiplayer](#multiplayer)).
 - **Game updates.** With a new game build the world map fix switches itself off until a new release supports that build.
   The XInput throttle and the binding prefilter only depend on `Noesis.dll` and keep working as long as that file is
-  unchanged (see [After a game update](#after-a-game-update)). **Current state (2026-12-10):** game v1.017.005
-  (build 127936, AOW4.exe timestamp `0x6b18160d`) is not yet supported by the world map fix. XInput throttle and binding
-  prefilter ran normally with it for 30 minutes (98 % and 96–99 % of the calls skipped).
-- **Tooltip fix (4) withdrawn** for build 127936: it breaks plain-text tooltips (see [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)).
+  unchanged (see [After a game update](#after-a-game-update)). **Current state (2026-12-11):** v2.2.0 supports builds
+  127390 and 127936 (v1.017.005, AOW4.exe timestamp `0x6b18160d`). The world map code of 127936 is instruction-for-instruction
+  the same as in 127390, only the addresses moved (see [technical notes](docs/technical-notes.md#build-127936-what-moved)).
+- **Tooltip fix (4):** version 1 (all 145 triggers) breaks plain-text tooltips on build 127936. Version 2 (2026-12-11)
+  leaves the 11 triggers alone that caused this; it passed the automated top-bar test (0 of 16 broken) and the combat
+  preview, but not yet a long play session. Its effect on floating combat texts in battles is not measured yet.
 
 ## Problem areas in detail
 
-Function addresses below are relative virtual addresses (RVA) in AOW4.exe v1.17004.127390. Class names come from the
+Function addresses below are relative virtual addresses (RVA) in AOW4.exe v1.17004.127390 (for build 127936 see the
+[address table](docs/technical-notes.md#build-127936-what-moved)). Class names come from the
 game's RTTI. The full technical details (structure offsets, call chains, disassembly notes) are in
 [`docs/technical-notes.md`](docs/technical-notes.md).
 
@@ -185,7 +193,37 @@ the game destroys the model for other reasons (death, merging, rebuild), the hoo
 | Frames > 33 ms | 60–83 | 155 | **41** |
 | Median frame time | 17.5–18.4 ms | 23.9 ms | **18.3 ms** |
 
-The remaining spikes are armies that never had a model before (first build).
+The remaining spikes are armies that never had a model before (first build). These runs were made with build 127390,
+with a perf recording running in parallel.
+
+**Build 127936 (v2.2.0, 2026-12-10):** automated 3-minute pan (3 rounds × 4 directions × 15 s) from a fresh game start,
+same save, no perf recording, runs alternating without and with the fix
+([data](data/worldmap-ab-build127936-2026-12-10.txt)):
+
+| | Without fix (2 runs) | With fix (2 runs) |
+|---|---|---|
+| Frames > 80 ms | 1 / 0 | **0 / 0** |
+| Frames > 50 ms | 9 / 9 | **0 / 0** |
+| Frames > 33 ms | 43 / 43 | **17 / 14** |
+| Longest frame | 81 / 76 ms | **49 / 49 ms** |
+| Median frame time | 16.6 ms (60 fps limit) | 16.6 ms |
+
+The rebuild spikes are shorter on this setup than in the runs above (about 75 ms instead of 110–125 ms). Whether that
+comes from the game update or from the perf recording in the older runs is not known. With the fix, about 90 armies were
+kept per run and about 75 of them came back into view without a rebuild.
+
+**15-minute pans with growing reach** (6 steps of 15/30/45/60/45/30 s per direction, so the camera keeps reaching new
+areas and returning to old ones; [data](data/worldmap-longrun-build127936-2026-12-11.txt)):
+
+| | Frames > 80 ms | > 50 ms | > 33 ms | Longest frame | Memory (RSS + swap, max) |
+|---|---|---|---|---|---|
+| Without fix | 21 | 27 | 104 | 132 ms | 9.1 GB |
+| With fix (`KEEPALIVE_MAX=256`) | **5** | **10** | **61** | 109 ms | 8.7 GB |
+| With fix, `KEEPALIVE_MAX=32` (eviction all the time) | 7 | 9 | 62 | 122 ms | 9.2 GB |
+
+The spikes that remain with the fix come from first builds while the camera reaches new areas (step 2 is the same in all
+three runs). Coming back over known areas is smooth. At most 67 armies were kept at the same time; keeping them costs no
+measurable memory. With a table of 32, 48 armies were evicted without problems.
 
 **Suggested engine fix.** Hide army models instead of destroying them, with hysteresis at the view border or a model pool.
 Do not update animations of armies that are off-screen, or update them at a low rate. Alternatively, build models ahead of
@@ -251,21 +289,36 @@ version or setting that dispatches property changes per property.
 **property triggers** (`<Trigger Property="game:TooltipExtension.Type" Value="…">`). They select the same templates in the
 same order with the same setters, but need no binding. This applies to all tooltips. The script backs up the original,
 checks the structure and XML well-formedness, and can revert. Tooltips and floating texts looked normal in 5.5 hours of
-play with build 127390. **The performance effect has not been measured.**
+play with build 127390 (version 1).
 
-**Regression with build 127936 (found 2026-12-10).** With game version v1.017.005 the converted style breaks every tooltip
-of type `ParsedText` (plain text, e.g. most buttons of the top bar). Instead of the text, an empty unit tooltip appears:
-four black boxes under "Defense structures", "Morale:" without a value, "AND MORE", "Inspect". Tooltips with their own
-type (unit cards, resources, combat preview, hero overview, map hexes) are not affected. Same save, same automated test
-(16 top-bar icons hovered one after another): original file **0 of 16** broken, converted file **11 of 16**. The update did
-not change `Tooltips.xaml` or `Noesis.dll`, but it changed `AOW4.exe` and `DotNetBindings.dll`, so the difference lies in
-how the game code creates or reuses tooltips. The cause is not known yet. The broken tooltips show the template of the
-`Unit` trigger, so a property trigger probably keeps a stale match when the type switches to `ParsedText` (unverified).
-`xaml-fix.py` now refuses to apply the change on any build other than the tested one.
+**Regression with build 127936 (found 2026-12-10) and version 2 (2026-12-11).** With game version v1.017.005 the
+converted style (version 1, all 145 triggers) broke tooltips of type `ParsedText` (plain text, e.g. most buttons of the top
+bar): they showed four black boxes under "Defense structures", "Morale:" without a value, "AND MORE". Same save, automated
+test (16 top-bar icons): original file **0 of 16** broken, version 1 **11 of 16**. The cause, found by bisecting the
+triggers in the same test:
+
+- 11 of the 145 trigger values are **not members of the enum** `UI.Game.TooltipType` (`Shield`, `Tome`, `Operation`,
+  `House`, `World`, `RaceTrait`, `City`, `Quest`, `UnitCombatEnter`, `Faction`, `Pickup`; the enum has the same 135 names in
+  both builds). As DataTriggers they can never match, so they are dead code in the original file.
+- As property triggers, some of them do match plain-text tooltips on build 127936. Converting only the first 72 triggers:
+  0 of 16 broken; only the last 73: 12 of 16; all except `City`: 12 of 16; **all except these 11: 0 of 16**, combat
+  preview correct.
+
+**Version 2** of `xaml-fix.py` therefore converts 134 triggers and leaves the 11 dead ones as they are (identical behavior,
+they still never match). Measured with the same save, four fresh game starts in alternating order, the 16 top-bar icons
+hovered 6 times each (1.2 s each, no screenshots), 60 fps limit
+([data](data/tooltip-fix-v2-build127936-2026-12-11.txt)):
+
+| Tooltips.xaml | Frames > 25 ms | > 33 ms | 99th percentile | Longest frame | Time over 16.7 ms per minute |
+|---|---|---|---|---|---|
+| Original (runs 1 / 3) | 174 / 170 | 66 / 69 | 29.3 / 29.0 ms | 37 / 55 ms | 1650 / 1621 ms |
+| Version 2 (runs 2 / 4) | **88 / 85** | **0 / 0** | **20.5 / 20.0 ms** | 32 / 30 ms | 1282 / 1304 ms |
+
+The effect on floating combat texts (the original reason for this fix) is not measured yet: the benchmark save is the
+autosave before the final battle, and an automatic battle would win the game and write a save.
 
 **Suggested engine fix.** Avoid the 145 per-control bindings in `Tooltips.xaml`, e.g. with property triggers or a
-template selector. Property triggers worked with build 127390 but not with 127936 (see above), so this needs a check on the
-engine side. Pool and reuse floating texts instead of destroying them. Draw the outline with one effect instead of four
+template selector, and remove the 11 triggers for types that do not exist in `UI.Game.TooltipType`. Pool and reuse floating texts instead of destroying them. Draw the outline with one effect instead of four
 shadow copies.
 
 ### 5. Hitches when opening screens (open)
@@ -340,14 +393,15 @@ The analysis tools are published as they were used, with German comments and out
 
 ## Installation
 
-**Requirements:** Age of Wonders 4 **v1.17004.127390** (Steam). Each part of the DLL checks its target at startup: the
-world map fix checks the `AOW4.exe` build, the binding prefilter checks `Noesis.dll`. A part whose target differs switches
-itself off and writes the reason to the status file; that part of the game then runs unmodified. A new game build needs a
-new release of this project for the world map fix. With v1.017.005 (build 127936) only the world map fix is off.
+**Requirements:** Age of Wonders 4 **v1.017.005 (build 127936)** or **v1.17004.127390** (Steam). Each part of the DLL checks
+its target at startup: the world map fix checks the `AOW4.exe` build, the binding prefilter checks `Noesis.dll`. A part
+whose target differs switches itself off and writes the reason to the status file; that part of the game then runs
+unmodified. A new game build needs a new version of this project for the world map fix.
 
-Download `AgeOfPerformance-v2.1.0.zip` from the [releases page](https://github.com/donschoko/age-of-performance/releases). It contains `version.dll`,
-`AgeOfPerformance.ini`, `xaml-fix.py`, and the license. The SHA-256 of `version.dll` is listed in
-[`bin/SHA256SUMS`](bin/SHA256SUMS).
+Get `version.dll` and `AgeOfPerformance.ini` either from the [releases page](https://github.com/donschoko/age-of-performance/releases)
+(ZIP with `version.dll`, `AgeOfPerformance.ini`, `xaml-fix.py` and the license) or directly from this repository
+([`bin/version.dll`](bin/version.dll), [`config/AgeOfPerformance.ini`](config/AgeOfPerformance.ini)). Build 127936 needs
+v2.2.0 or later. The SHA-256 of `version.dll` is listed in [`bin/SHA256SUMS`](bin/SHA256SUMS).
 
 ### Linux / Steam Deck (Proton)
 
@@ -361,14 +415,15 @@ Download `AgeOfPerformance-v2.1.0.zip` from the [releases page](https://github.c
    Keep your other options, e.g. `WINEDLLOVERRIDES="version=n,b" gamemoderun %command%`.
 4. Start the game and load a save. Then open `AgeOfPerformance-status.txt` in the game folder. It should contain:
    ```
-   ... Age of Performance fix DLL v2.1.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
+   ... Age of Performance fix DLL v2.2.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
    ... XInput throttle ACTIVE (disconnected slots are polled only every 1000 ms)
    ... Binding prefilter ACTIVE (Noesis+0x43350)
-   ... World map fix ACTIVE (keep-alive on, freeze on, max. 256 armies, ...)
+   ... World map fix ACTIVE for build 1.017.005.127936 (keep-alive on, freeze on, max. 256 armies, eviction on, ...)
    ```
-   After 5 minutes a summary line follows, and another one every 5 minutes after that.
-5. Optional, the tooltip fix (needs Python 3). **Only for v1.17004.127390.** Do not use it with v1.017.005 (build 127936)
-   or later: it breaks plain-text tooltips there. The script refuses other builds.
+   After 5 minutes a summary follows (two lines), and another one every 5 minutes after that.
+5. Optional, the tooltip fix (needs Python 3), version 2 from this repository or the v2.2.0 package. Tested with
+   v1.017.005 (build 127936); version 2 differs from the version tested with v1.17004.127390 only in 11 triggers that never
+   match. The script refuses other builds. If version 1 is applied, `apply` switches it to version 2.
    ```
    python3 xaml-fix.py apply
    ```
@@ -384,7 +439,7 @@ feedback via an issue is very welcome.
 1. Copy `version.dll` and `AgeOfPerformance.ini` into the game folder next to `AOW4.exe`
    (usually `C:\Program Files (x86)\Steam\steamapps\common\Age of Wonders 4`). No launch options are needed.
 2. Start the game and check `AgeOfPerformance-status.txt` as above.
-3. Optional tooltip fix: `py xaml-fix.py apply` (Python 3 required). **Only for v1.17004.127390**, see the Linux steps.
+3. Optional tooltip fix: `py xaml-fix.py apply` (Python 3 required), see the Linux steps.
 
 ### Uninstall
 
@@ -401,11 +456,14 @@ tested**. To be safe, disable the DLL before playing multiplayer. Either remove 
 ### After a game update
 
 - The world map fix detects the new build and switches itself off. The status file says *"World map fix NOT active:
-  different game build (update?)"*. The XInput throttle and the binding prefilter stay active as long as `Noesis.dll` is
+  unknown game build (update?)"* (v2.1: *"different game build"*). Supporting a new build usually only means finding
+  the moved functions again: take a memory image of the running game (`tools/speicher-dump.py`), then
+  `tools/perf-auswertung/build-abgleich.py <old image> <new image> <rva> …` finds them and shows any changed instruction. The XInput throttle and the binding prefilter stay active as long as `Noesis.dll` is
   unchanged.
-- Run `xaml-fix.py status`. It shows the game build and warns if the converted `Tooltips.xaml` is in place on a build
-  other than the tested one. With build 127936, run `xaml-fix.py revert` (or verify the game files in Steam). The script
-  refuses to apply the change on untested builds and to change a file whose structure differs from what it expects.
+- Run `xaml-fix.py status`. It shows the game build and warns if the converted `Tooltips.xaml` is in place on an untested
+  build or if version 1 is still applied. If tooltips look wrong after an update, run `xaml-fix.py revert` (or verify the
+  game files in Steam). The script refuses to apply the change on untested builds and to change a file whose structure
+  differs from what it expects.
 
 ## Configuration
 
@@ -417,6 +475,7 @@ tested**. To be safe, disable the DLL before playing multiplayer. Either remove 
 | `FREEZE` | `1` | Freeze the animation of kept models while they are off-screen. `0` costs about +33 % frame time. |
 | `KEEPALIVE_S` | `-1` | Time limit in seconds for keeping a model (`-1` = unlimited) |
 | `KEEPALIVE_MAX` | `256` | Maximum number of kept armies (at most 512) |
+| `EVICT` | `1` | When the table is full, hand the army that has been off-screen the longest back to the game (`0` = keep no new ones, as in v2.1) |
 | `XINPUT_THROTTLE` | `1` | Poll disconnected controller slots only every `XINPUT_PAUSE_MS` (`0` = off) |
 | `XINPUT_PAUSE_MS` | `1000` | Pause in milliseconds for disconnected slots |
 | `BINDING_PREFILTER` | `1` | Skip binding notifications that cannot have an effect (`0` = off) |
@@ -440,13 +499,11 @@ which should match [`bin/SHA256SUMS`](bin/SHA256SUMS) when built with the same c
 
 Planned or open, roughly in order of priority:
 
-- **World map: full table of kept armies (next version).** When the table is full, release the longest-kept army instead
-  of keeping no new ones (see [Known limitations](#known-limitations)). Measure the memory and frame-time cost of 256 and
-  512 kept armies.
-- **Support for game build 127936**: new addresses and target bytes for the world map fix, then a new release.
-- **Tooltip fix (4) after the update**: find out why property triggers break `ParsedText` tooltips with build 127936
-  (variants can be checked with the automated top-bar test), then measure the effect with the same benchmark as for
-  fixes 2 and 3.
+- **v2.2.0 release package** after a longer play test with eviction and tooltip fix version 2 (supports build 127936;
+  see [Known limitations](#known-limitations)). Measure the cost of 512 kept armies (in 15-minute pans the table never
+  held more than 67).
+- **Tooltip fix (4) in battles**: measure the effect on floating combat texts with a battle save that does not end the
+  game.
 - **Floating texts: reuse instead of rebuild.** Pool the popups or make their teardown cheaper (~18 ms per removed text,
   ~3 per second). A further XAML change (one outline effect instead of four shadow copies) would change the look slightly
   and is therefore only an option.
@@ -467,13 +524,14 @@ Planned or open, roughly in order of priority:
 
 ## For Triumph Studios
 
-All findings refer to **AOW4.exe v1.17004.127390** and **Noesis.dll timestamp `0x6707ea85`**. Summary of the suggested
+All findings refer to **AOW4.exe v1.17004.127390** and **Noesis.dll timestamp `0x6707ea85`**. The world map code of
+v1.017.005 (build 127936) is unchanged apart from its addresses, so finding 1 applies to it as well. Summary of the suggested
 engine-side fixes, ordered by effort:
 
 | # | Where | Suggested change | Measured potential on the test system |
 |---|---|---|---|
 | 2 | XInput polling | Poll empty slots every few seconds (Microsoft's recommendation) | 1.3–1.5 ms per frame, everywhere |
-| 4 | `Resources/Tooltips.xaml`, `TooltipContentControlStyle` | Avoid 145 `DataTrigger`s with `RelativeSource Self` binding per control. Property triggers worked with 127390 but break `ParsedText` tooltips with 127936, so this needs a check in the engine | 870 fewer bindings per floating text; teardown cost not measured |
+| 4 | `Resources/Tooltips.xaml`, `TooltipContentControlStyle` | Avoid 145 `DataTrigger`s with `RelativeSource Self` binding per control (property triggers), and drop the 11 triggers for types that are not in `UI.Game.TooltipType` | 804 fewer bindings per floating text; hovering tooltips: frames > 33 ms 66–69 → 0 |
 | 3 | `TUITacticalBannerVM` and its XAML | Fewer bindings on frequently changing view models (split the view model), or per-property dispatch | 2.6 ms per frame in large battles |
 | 1 | `TStackE::UpdateModelPresence` / `DestroyModel`, `TGCMViewer` | Hide or pool army models instead of destroying them. Do not animate off-screen armies. | Panning spikes of 2 × 110–125 ms, 14–19 per 2 minutes → 5 |
 | 4 | Floating texts (`TUIInWorldPopupVM`, `GC/Popup.xaml`) | Reuse popups, one outline effect | up to ~5 ms per frame in large battles |

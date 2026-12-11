@@ -1,4 +1,4 @@
-/* Age of Performance - fix DLL for Age of Wonders 4 (v2.1.0)
+/* Age of Performance - fix DLL for Age of Wonders 4 (v2.2.0)
  *
  * Three independent fixes. Each one can be switched off in AgeOfPerformance.ini and has its own safety net: if anything
  * does not match (other game build, unexpected bytes), only that part stays off and the game runs unmodified.
@@ -9,6 +9,10 @@
  *     of 110-125 ms on the main thread. The hook keeps the model of an army that leaves the view and freezes its animation
  *     while it is off-screen (the game would otherwise keep animating every existing army, visible or not, which costs
  *     ~33 % frame time). When the army comes back, the original animation flag is restored.
+ *     When the table of kept armies is full (KEEPALIVE_MAX), the army that has been off-screen the longest is thawed and
+ *     handed back to the game's own TStackE::UpdateModelPresence, which then destroys its model as it normally would
+ *     (least recently seen first, v2.2). Before that the army object is checked: it must still carry the TStackE vftable
+ *     and the same model; otherwise the entry is only forgotten.
  *  2. XInput throttle (XINPUT_THROTTLE, XINPUT_PAUSE_MS): the game polls all four XInput slots every frame. Under Proton,
  *     xinput1_4!XInputGetState calls getenv("SteamGameId") on every call and Wine's getenv is slow (1.3-1.5 ms per frame).
  *     Once a slot reports "not connected", the hook answers ERROR_DEVICE_NOT_CONNECTED itself for XINPUT_PAUSE_MS.
@@ -27,14 +31,15 @@
  *   AgeOfPerformance.ini         settings (optional, defaults below)
  *   AgeOfPerformance-status.txt  rewritten at every game start; which parts are active, plus a summary every 5 minutes
  *
- * Bound to AOW4.exe v1.17004.127390 (PE TimeDateStamp 0x6afc4f9b) and Noesis.dll TimeDateStamp 0x6707ea85. */
+ * World map fix: AOW4.exe builds 127390 (PE TimeDateStamp 0x6afc4f9b) and 127936 (0x6b18160d), see table `builds`.
+ * Other two fixes: Noesis.dll TimeDateStamp 0x6707ea85 (unchanged in both game builds). */
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <intrin.h>
 #include "MinHook.h"
 
-#define AOP_VERSION "2.1.0"
+#define AOP_VERSION "2.2.0"
 
 void *g_real[14];                 /* used by fix-stubs.S (proxy exports) */
 static void *g_tramp[2];
@@ -43,14 +48,21 @@ static wchar_t g_dir[MAX_PATH];   /* folder of this DLL (= game folder), with tr
 static uint8_t *g_exe;            /* actual base address of AOW4.exe (ASLR-safe) */
 static void status(const char *fmt, ...);
 
-#define BUILD_TIMESTAMP 0x6afc4f9bu   /* AOW4.exe v1.17004.127390 (build of 2026-11-17) */
+/* Supported game builds. Function bodies and object layout were compared instruction by instruction between the builds
+ * (tools/perf-auswertung/build-abgleich.py): only the addresses moved. vft = TStackE vftable (RTTI), used for the
+ * liveness check before an eviction. */
+static const struct build { uint32_t ts; const char *name; uint32_t rva_upd, rva_destroy, rva_vft; } builds[] = {
+    {0x6afc4f9bu, "1.17004.127390", 0xe591e0, 0xe24a20, 0x1c9e768},
+    {0x6b18160du, "1.017.005.127936", 0xe5b130, 0xe26b00, 0x1ca3c18},
+};
+static const struct build *g_build;
 
 static void h_stackmodel(char *stack);
 static void h_destroymodel(char *stack);
-static const struct { uint32_t rva; const char *name; void *hook; uint8_t expect[16]; } targets[2] = {
-    {0xe591e0, "TStackE::UpdateModelPresence (keep-alive)", (void *)h_stackmodel,
+static struct { uint32_t rva; const char *name; void *hook; uint8_t expect[16]; } targets[2] = {
+    {0, "TStackE::UpdateModelPresence (keep-alive)", (void *)h_stackmodel,
      {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x57}},
-    {0xe24a20, "TStackE::DestroyModel (drop entry)", (void *)h_destroymodel,
+    {0, "TStackE::DestroyModel (drop entry)", (void *)h_destroymodel,
      {0x48,0x89,0x5c,0x24,0x08,0x57,0x48,0x83,0xec,0x20,0x48,0x83,0xb9,0x78,0x03,0x00}},
 };
 
@@ -62,10 +74,13 @@ static const struct { uint32_t rva; const char *name; void *hook; uint8_t expect
 #define KI 8
 typedef struct { char *stack; uint64_t t0, M, V; int ni; uint64_t it[KI]; uint8_t o1e1[KI]; } kent_t;
 static kent_t g_kh[KH];           /* open-addressing hash table of kept armies */
-static int g_kn, g_keepalive, g_freeze = 1, g_keep_max = 256;
+static int g_kn, g_keepalive, g_freeze = 1, g_keep_max = 256, g_evict = 1;
 static double g_keep_s = -1;
 static SRWLOCK g_klock = SRWLOCK_INIT;
-static uint64_t g_tsc_hz;
+static uint64_t g_tsc_hz, g_stack_vft;   /* g_stack_vft: absolute address of the TStackE vftable */
+/* counters for the status file (only changed under g_klock, read without lock) */
+static volatile uint64_t g_n_kept, g_n_back, g_n_recheck, g_n_evict, g_n_stale, g_n_full, g_n_destroyed;
+static volatile int g_vft_bad;            /* 1 = an army did not carry the expected vftable: eviction switched off */
 static int rdm(uint64_t a, void *d, size_t n) { SIZE_T g = 0; return a && ReadProcessMemory(GetCurrentProcess(), (void *)a, d, n, &g) && g == n; }
 static int wrm(uint64_t a, const void *d, size_t n) { SIZE_T g = 0; return a && WriteProcessMemory(GetCurrentProcess(), (void *)a, d, n, &g) && g == n; }
 static int kfind(char *st) {
@@ -104,34 +119,64 @@ static void kthaw(kent_t *e) {     /* restore the flags, but only if model, view
         if (ok && g_freeze && e->o1e1[k]) wrm(e->it[k] + 0x1e1, &e->o1e1[k], 1);
     }
 }
+/* Is the kept army still alive and unchanged? A destroyed TStackE loses its vftable pointer at offset 0 (the destructor
+ * writes the base class vftables, and all three allocators of the game put their free-list link there). */
+static int kalive(const kent_t *e) {
+    uint64_t vp = 0, M = 0;
+    return rdm((uint64_t)(uintptr_t)e->stack, &vp, 8) && vp == g_stack_vft &&
+           rdm((uint64_t)(uintptr_t)e->stack + 0x378, &M, 8) && M && M == e->M;
+}
+static int koldest(void) {
+    int b = -1;
+    for (int i = 0; i < KH; i++) if (g_kh[i].stack && (b < 0 || g_kh[i].t0 < g_kh[b].t0)) b = i;
+    return b;
+}
 static void h_stackmodel(char *stack) {
+    char *victim = NULL;
     if (g_keepalive && stack) {
         int has = *(void **)(stack + 0x378) != NULL;
         char *cell = *(char **)(stack + 0x100);
         int out = cell && *(int32_t *)(cell + 0x64) == 0;
         AcquireSRWLockExclusive(&g_klock);
+        if (has && g_evict && *(uint64_t *)stack != g_stack_vft) { g_evict = 0; g_vft_bad = 1; }
         int f = kfind(stack);
         if (has && out) {          /* army with a model is outside the view: the game would destroy the model now */
             uint64_t now = __rdtsc();
             if (f >= 0) {
+                g_n_recheck++;
                 if (g_keep_s < 0 || (double)(now - g_kh[f].t0) < g_keep_s * g_tsc_hz) { ReleaseSRWLockExclusive(&g_klock); return; }
                 kthaw(&g_kh[f]); kdel(f);   /* time limit reached: let the game destroy it */
-            } else if (f > -1 - KH && g_kn < g_keep_max) {
-                kent_t *e = &g_kh[-1 - f]; memset(e, 0, sizeof *e); e->stack = stack; e->t0 = now; g_kn++;
-                kfreeze(e);
-                ReleaseSRWLockExclusive(&g_klock); return;   /* skip the original: model stays, frozen */
+            } else {
+                /* table full: hand the army that has been off-screen the longest back to the game (v2.2) */
+                for (int k = 0; k < 16 && g_evict && g_kn >= g_keep_max; k++) {
+                    int o = koldest(); if (o < 0) break;
+                    kent_t e = g_kh[o];
+                    if (kalive(&e)) { kthaw(&g_kh[o]); kdel(o); victim = e.stack; g_n_evict++; break; }
+                    kdel(o); g_n_stale++;   /* army object gone or model replaced: only forget the entry */
+                }
+                f = kfind(stack);           /* kdel moves entries: search again */
+                if (f > -1 - KH && f < 0 && g_kn < g_keep_max) {
+                    kent_t *e = &g_kh[-1 - f]; memset(e, 0, sizeof *e); e->stack = stack; e->t0 = now; g_kn++;
+                    kfreeze(e); g_n_kept++;
+                    ReleaseSRWLockExclusive(&g_klock);
+                    /* outside the lock: the original may call DestroyModel (hooked, takes the lock) */
+                    if (victim) ((void (*)(char *))g_tramp[0])(victim);
+                    return;                 /* skip the original for this army: model stays, frozen */
+                }
+                g_n_full++;
             }
         } else if (f >= 0) {       /* army is back in view (or lost its model): unfreeze and forget */
-            kthaw(&g_kh[f]); kdel(f);
+            kthaw(&g_kh[f]); kdel(f); g_n_back++;
         }
         ReleaseSRWLockExclusive(&g_klock);
     }
+    if (victim) ((void (*)(char *))g_tramp[0])(victim);
     ((void (*)(char *))g_tramp[0])(stack);
 }
 static void h_destroymodel(char *stack) {   /* model is destroyed (death, rebuild): drop the entry, write nothing back */
     if (stack) {
         AcquireSRWLockExclusive(&g_klock);
-        int f = kfind(stack); if (f >= 0) kdel(f);
+        int f = kfind(stack); if (f >= 0) { kdel(f); g_n_destroyed++; }
         ReleaseSRWLockExclusive(&g_klock);
     }
     ((void (*)(char *))g_tramp[1])(stack);
@@ -257,11 +302,15 @@ static BOOL ready(int i) {
 static int setup_worldmap(void) {
     g_exe = (uint8_t *)GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(g_exe + ((IMAGE_DOS_HEADER *)g_exe)->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != BUILD_TIMESTAMP) {
-        status("World map fix NOT active: different game build (update?), TimeDateStamp %#lx instead of %#x",
-               (unsigned long)nt->FileHeader.TimeDateStamp, BUILD_TIMESTAMP);
+    for (size_t i = 0; i < sizeof builds / sizeof *builds; i++)
+        if (builds[i].ts == nt->FileHeader.TimeDateStamp) g_build = &builds[i];
+    if (!g_build) {
+        status("World map fix NOT active: unknown game build (update?), AOW4.exe TimeDateStamp %#lx",
+               (unsigned long)nt->FileHeader.TimeDateStamp);
         return 0;
     }
+    targets[0].rva = g_build->rva_upd; targets[1].rva = g_build->rva_destroy;
+    g_stack_vft = (uint64_t)(uintptr_t)(g_exe + g_build->rva_vft);
     int ok = 0;   /* the code section is encrypted on disk (SteamStub) and decrypted at the entry point: wait for it */
     for (int t = 0; t < 6000 && !ok; t++) { ok = ready(0) && ready(1); if (!ok) Sleep(100); }
     if (!ok) { status("World map fix NOT active: target bytes do not match (after 10 min)"); return 0; }
@@ -275,8 +324,9 @@ static int setup_worldmap(void) {
     MH_STATUS s = MH_EnableHook(g_exe + targets[0].rva);
     if (s == MH_OK) s = MH_EnableHook(g_exe + targets[1].rva);
     if (s != MH_OK) { status("World map fix NOT active: enabling hooks: %s", MH_StatusToString(s)); return 0; }
-    status("World map fix ACTIVE (keep-alive on, freeze %s, max. %d armies, time limit %g s [-1 = unlimited], AOW4.exe at %p)",
-           g_freeze ? "on" : "OFF", g_keep_max, g_keep_s, (void *)g_exe);
+    status("World map fix ACTIVE for build %s (keep-alive on, freeze %s, max. %d armies, eviction %s, time limit %g s "
+           "[-1 = unlimited], AOW4.exe at %p)", g_build->name, g_freeze ? "on" : "OFF", g_keep_max, g_evict ? "on" : "OFF",
+           g_keep_s, (void *)g_exe);
     return 1;
 }
 
@@ -297,6 +347,12 @@ static DWORD WINAPI worker(LPVOID unused) {
         status("Summary after %d min: XInput %llu calls, %llu throttled (%.1f %%); prefilter %llu calls, %llu skipped "
                "(%.1f %%); world map %d armies kept", m, (unsigned long long)xc, (unsigned long long)xs,
                xc ? 100.0 * xs / xc : 0.0, (unsigned long long)vc, (unsigned long long)vs, vc ? 100.0 * vs / vc : 0.0, g_kn);
+        if (wk) status("  world map details: %llu times kept, %llu came back into view, %llu re-checks while kept, "
+                       "%llu evicted (table full), %llu stale entries dropped, %llu dropped by DestroyModel, "
+                       "%llu times full without eviction%s", (unsigned long long)g_n_kept, (unsigned long long)g_n_back,
+                       (unsigned long long)g_n_recheck, (unsigned long long)g_n_evict, (unsigned long long)g_n_stale,
+                       (unsigned long long)g_n_destroyed, (unsigned long long)g_n_full,
+                       g_vft_bad ? "; EVICTION SWITCHED OFF: army without the expected vftable" : "");
     }
 done:
     if (g_st) { fclose(g_st); g_st = NULL; }
@@ -331,6 +387,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID res) {
     g_freeze = ov("FREEZE", 1) != 0;
     g_keep_s = ov("KEEPALIVE_S", -1);
     g_keep_max = (int)ov("KEEPALIVE_MAX", 256); if (g_keep_max > KH / 2) g_keep_max = KH / 2;
+    if (g_keep_max < 1) g_keep_max = 1;
+    g_evict = ov("EVICT", 1) != 0;
     g_xithrottle = ov("XINPUT_THROTTLE", 1) != 0;
     g_xi_pause_ms = ov("XINPUT_PAUSE_MS", 1000); if (g_xi_pause_ms < 0) g_xi_pause_ms = 0;
     g_prefilter = ov("BINDING_PREFILTER", 1) != 0;

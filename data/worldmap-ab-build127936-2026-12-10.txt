@@ -1,0 +1,94 @@
+World map fix, A/B on game build 1.017.005.127936 (AOW4.exe 0x6b18160d), fix DLL v2.2.0, 2026-12-10
+Same save (turn 113, benchmark session), fresh game start per run, automated WASD pan: 3 rounds x (left, right, down, up) x 15 s
+(30 ms key press per 250 ms), MangoHud frame times, 60 fps limit, Ryzen 7 7435HS at 3.07 GHz, Proton-CachyOS, no mods.
+Run order: off, on, off, on. KEEPALIVE_MAX=256.
+
+=== Run 1: KEEPALIVE=0
+AOW4_2026-12-10_23-14-47.csv
+R1 left       901 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   32
+R1 right      894 frames  Median  16.6 ms  fps  59.6  >33ms    6  >50ms   2  >80ms   0  max   74
+R1 down       900 frames  Median  16.6 ms  fps  60.0  >33ms    1  >50ms   0  >80ms   0  max   34
+R1 up         896 frames  Median  16.5 ms  fps  59.8  >33ms    5  >50ms   1  >80ms   0  max   76
+R2 left       900 frames  Median  16.6 ms  fps  60.0  >33ms    1  >50ms   0  >80ms   0  max   36
+R2 right      899 frames  Median  16.7 ms  fps  59.9  >33ms    1  >50ms   1  >80ms   0  max   77
+R2 down       898 frames  Median  16.5 ms  fps  59.9  >33ms    5  >50ms   0  >80ms   0  max   49
+R2 up         895 frames  Median  16.5 ms  fps  59.7  >33ms    7  >50ms   2  >80ms   0  max   74
+R3 left       900 frames  Median  16.7 ms  fps  60.0  >33ms    2  >50ms   0  >80ms   0  max   35
+R3 right      899 frames  Median  16.7 ms  fps  59.9  >33ms    1  >50ms   1  >80ms   0  max   75
+R3 down       893 frames  Median  16.5 ms  fps  59.5  >33ms    8  >50ms   0  >80ms   0  max   49
+R3 up         895 frames  Median  16.5 ms  fps  59.6  >33ms    6  >50ms   2  >80ms   1  max   81
+----------------------------------------------------------------------------------------------------
+Pan total    10770 frames  Median  16.6 ms  fps  59.8  >33ms   43  >50ms   9  >80ms   1  max   81
+Pan total: >80 ms per minute 0.3, time share in frames >50 ms 0.3 %
+R1 total     3591 frames  Median  16.6 ms  fps  59.8  >33ms   12  >50ms   3  >80ms   0  max   76
+R2 total     3592 frames  Median  16.6 ms  fps  59.9  >33ms   14  >50ms   3  >80ms   0  max   77
+R3 total     3587 frames  Median  16.6 ms  fps  59.8  >33ms   17  >50ms   3  >80ms   1  max   81
+Summary after 5 min: XInput 57760 calls, 56748 throttled (98.2 %); prefilter 3119440 calls, 3042119 skipped (97.5 %); world map 0 armies kept
+
+=== Run 2: KEEPALIVE=1
+AOW4_2026-12-10_23-21-14.csv
+R1 left       901 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   31
+R1 right      899 frames  Median  16.7 ms  fps  60.0  >33ms    1  >50ms   0  >80ms   0  max   37
+R1 down       897 frames  Median  16.6 ms  fps  59.8  >33ms    1  >50ms   0  >80ms   0  max   49
+R1 up         899 frames  Median  16.6 ms  fps  59.9  >33ms    2  >50ms   0  >80ms   0  max   39
+R2 left       900 frames  Median  16.7 ms  fps  60.0  >33ms    2  >50ms   0  >80ms   0  max   34
+R2 right      900 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   30
+R2 down       900 frames  Median  16.6 ms  fps  60.0  >33ms    3  >50ms   0  >80ms   0  max   38
+R2 up         900 frames  Median  16.6 ms  fps  60.0  >33ms    2  >50ms   0  >80ms   0  max   38
+R3 left       901 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   33
+R3 right      900 frames  Median  16.7 ms  fps  60.0  >33ms    1  >50ms   0  >80ms   0  max   49
+R3 down       895 frames  Median  16.6 ms  fps  59.7  >33ms    3  >50ms   0  >80ms   0  max   47
+R3 up         900 frames  Median  16.6 ms  fps  60.0  >33ms    2  >50ms   0  >80ms   0  max   38
+----------------------------------------------------------------------------------------------------
+Pan total    10792 frames  Median  16.6 ms  fps  60.0  >33ms   17  >50ms   0  >80ms   0  max   49
+Pan total: >80 ms per minute 0.0, time share in frames >50 ms 0.0 %
+R1 total     3596 frames  Median  16.6 ms  fps  59.9  >33ms    4  >50ms   0  >80ms   0  max   49
+R2 total     3600 frames  Median  16.6 ms  fps  60.0  >33ms    7  >50ms   0  >80ms   0  max   38
+R3 total     3596 frames  Median  16.6 ms  fps  59.9  >33ms    6  >50ms   0  >80ms   0  max   49
+Summary after 5 min: XInput 58892 calls, 57860 throttled (98.2 %); prefilter 2908464 calls, 2834649 skipped (97.5 %); world map 19 armies kept
+  world map details: 95 times kept, 76 came back into view, 224470 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+
+=== Run 3: KEEPALIVE=0
+AOW4_2026-12-10_23-27-34.csv
+R1 left       900 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   31
+R1 right      898 frames  Median  16.6 ms  fps  59.8  >33ms    5  >50ms   1  >80ms   0  max   74
+R1 down       895 frames  Median  16.6 ms  fps  59.7  >33ms    2  >50ms   0  >80ms   0  max   34
+R1 up         892 frames  Median  16.6 ms  fps  59.5  >33ms    7  >50ms   3  >80ms   0  max   76
+R2 left       901 frames  Median  16.6 ms  fps  60.0  >33ms    1  >50ms   0  >80ms   0  max   34
+R2 right      898 frames  Median  16.7 ms  fps  59.9  >33ms    1  >50ms   1  >80ms   0  max   75
+R2 down       894 frames  Median  16.6 ms  fps  59.6  >33ms    7  >50ms   0  >80ms   0  max   49
+R2 up         895 frames  Median  16.5 ms  fps  59.6  >33ms    5  >50ms   1  >80ms   0  max   76
+R3 left       900 frames  Median  16.7 ms  fps  60.0  >33ms    2  >50ms   0  >80ms   0  max   36
+R3 right      898 frames  Median  16.6 ms  fps  59.9  >33ms    1  >50ms   1  >80ms   0  max   76
+R3 down       889 frames  Median  16.6 ms  fps  59.3  >33ms    6  >50ms   0  >80ms   0  max   50
+R3 up         890 frames  Median  16.6 ms  fps  59.3  >33ms    6  >50ms   2  >80ms   0  max   76
+----------------------------------------------------------------------------------------------------
+Pan total    10750 frames  Median  16.6 ms  fps  59.7  >33ms   43  >50ms   9  >80ms   0  max   76
+Pan total: >80 ms per minute 0.0, time share in frames >50 ms 0.3 %
+R1 total     3585 frames  Median  16.6 ms  fps  59.8  >33ms   14  >50ms   4  >80ms   0  max   76
+R2 total     3588 frames  Median  16.6 ms  fps  59.8  >33ms   14  >50ms   2  >80ms   0  max   76
+R3 total     3577 frames  Median  16.6 ms  fps  59.6  >33ms   15  >50ms   3  >80ms   0  max   76
+Summary after 5 min: XInput 59064 calls, 58028 throttled (98.2 %); prefilter 3336068 calls, 3252768 skipped (97.5 %); world map 0 armies kept
+
+=== Run 4: KEEPALIVE=1
+AOW4_2026-12-10_23-34-03.csv
+R1 left       901 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   32
+R1 right      899 frames  Median  16.6 ms  fps  60.0  >33ms    2  >50ms   0  >80ms   0  max   49
+R1 down       897 frames  Median  16.6 ms  fps  59.8  >33ms    1  >50ms   0  >80ms   0  max   33
+R1 up         897 frames  Median  16.6 ms  fps  59.8  >33ms    2  >50ms   0  >80ms   0  max   39
+R2 left       900 frames  Median  16.7 ms  fps  60.0  >33ms    1  >50ms   0  >80ms   0  max   34
+R2 right      900 frames  Median  16.6 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   30
+R2 down       894 frames  Median  16.7 ms  fps  59.6  >33ms    1  >50ms   0  >80ms   0  max   38
+R2 up         896 frames  Median  16.6 ms  fps  59.7  >33ms    2  >50ms   0  >80ms   0  max   37
+R3 left       900 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   31
+R3 right      900 frames  Median  16.7 ms  fps  60.0  >33ms    0  >50ms   0  >80ms   0  max   32
+R3 down       894 frames  Median  16.6 ms  fps  59.6  >33ms    3  >50ms   0  >80ms   0  max   38
+R3 up         897 frames  Median  16.6 ms  fps  59.8  >33ms    2  >50ms   0  >80ms   0  max   37
+----------------------------------------------------------------------------------------------------
+Pan total    10775 frames  Median  16.6 ms  fps  59.9  >33ms   14  >50ms   0  >80ms   0  max   49
+Pan total: >80 ms per minute 0.0, time share in frames >50 ms 0.0 %
+R1 total     3594 frames  Median  16.6 ms  fps  59.9  >33ms    5  >50ms   0  >80ms   0  max   49
+R2 total     3590 frames  Median  16.6 ms  fps  59.8  >33ms    4  >50ms   0  >80ms   0  max   38
+R3 total     3591 frames  Median  16.7 ms  fps  59.8  >33ms    5  >50ms   0  >80ms   0  max   38
+Summary after 5 min: XInput 58496 calls, 57476 throttled (98.3 %); prefilter 3463785 calls, 3378551 skipped (97.5 %); world map 17 armies kept
+  world map details: 90 times kept, 74 came back into view, 213077 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction

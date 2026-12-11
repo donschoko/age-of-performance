@@ -1,8 +1,35 @@
 # Changelog
 
-All versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`).
+Up to v2.1.0 all versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`). v2.2.0 also
+supports v1.017.005.127936 (`0x6b18160d`).
 
-## Unreleased – 2026-12-10
+## v2.2.0 – 2026-12-11
+
+- **World map fix for game build v1.017.005.127936.** The DLL now carries a table of supported builds (127390, 127936)
+  with the addresses of `TStackE::UpdateModelPresence`, `TStackE::DestroyModel` and the `TStackE` vftable. All functions the
+  fix touches or relies on were compared instruction by instruction between the builds: identical, including every
+  structure offset; only the addresses moved (table in `docs/technical-notes.md`).
+- **Eviction instead of stopping when the table is full** (`EVICT=1`, default): the army that has been off-screen the
+  longest is thawed and handed back to the game's own `UpdateModelPresence`, which destroys its model as it normally
+  would. Before that the army object is checked (still a `TStackE`, same model); stale entries are only forgotten.
+  With v2.1 the table stayed full after 50–70 minutes of play and the fix stopped working for new armies.
+- Status file: a second summary line for the world map fix (kept, came back, re-checks, evicted, stale entries, dropped by
+  `DestroyModel`, full without eviction). Unknown builds are reported as "unknown game build".
+- **Tooltip fix (4), version 2 of `xaml-fix.py`: works again with build 127936.** Version 1 converted all 145 triggers;
+  11 of them name tooltip types that do not exist in the game's enum `UI.Game.TooltipType`, and as property triggers some
+  of them matched plain-text tooltips on 127936. Version 2 leaves these 11 untouched (they stay DataTriggers, as in the
+  original) and converts the other 134. Automated top-bar test: 0 of 16 broken (version 1: 11 of 16), combat preview
+  correct. Measured while hovering the top bar (2 runs each, alternating): frames > 33 ms 66 / 69 → 0 / 0, 99th percentile
+  29 → 20 ms. `apply` replaces a version-1 file automatically; `status` reports the version.
+- New tools: `tools/perf-auswertung/build-abgleich.py` (find functions of an old build in a new one) and
+  `index-bauen.py` (function/RTTI index of a memory image).
+- Finding: the game calls `UpdateModelPresence` for kept armies continuously (about once per frame), so the table only
+  filled up because armies the camera never returns to are never released, not because the calls stop.
+- Measured on build 127936 (automated, same save): 3-minute pan, frames > 50 ms 9 → 0 (2 runs each); 15-minute pan with
+  growing reach, frames > 80 ms 21 → 5, > 50 ms 27 → 10; eviction stress tests with `KEEPALIVE_MAX` 8 and 32 without
+  problems. Data in `data/worldmap-*-2026-12-1*.txt`.
+
+## 2026-12-10 (no release, part of v2.2.0)
 
 - **Tooltip fix (4) withdrawn for game build v1.017.005.127936** (AOW4.exe `0x6b18160d`): with this build the converted
   `Tooltips.xaml` breaks plain-text (`ParsedText`) tooltips, e.g. most top-bar buttons show an empty unit tooltip.

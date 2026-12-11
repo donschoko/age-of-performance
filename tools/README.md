@@ -40,6 +40,8 @@ Working folders (created next to the scripts, ignored by git): `messungen/` (rec
 | `auswertung.py <perf.data> <mangohud.csv>` | Spike frames vs. normal frames: which functions run only in spikes |
 | `benennen.py <dump> <result.pkl>` | Names functions via RTTI, assert texts and call references |
 | `dis.py <rva>` | Disassembly of the memory image with names (RTTI methods, strings, Noesis imports) |
+| `index-bauen.py <dump>` | Builds the function/RTTI/caller index (`<dump>.idx.pkl`) that `dis.py`, `baum.py` and `benennen.py` use |
+| `build-abgleich.py <old dump> <new dump> <rva> …` | After a game update: finds functions of the old build in the new one (instructions compared with call/jump targets and RIP-relative addresses masked) |
 | `aufrufkette.py`, `hook-auswertung.py`, `views-auswertung.py` | Evaluation of the measurement DLL's stack snapshots, counters and view lists |
 | `mh-phasen.py <csv> …` | Frame time statistics per panning phase |
 | `kampf-perf.py`, `teilsysteme.py`, `noesis-profil.py`, `replay-ereignisse.py`, `ui-sonde.py` | Battle replay evaluations (per subsystem, Noesis functions, log events, UI probe) |

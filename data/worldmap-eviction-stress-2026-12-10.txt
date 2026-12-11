@@ -1,0 +1,14 @@
+World map fix v2.2.0: eviction stress test, game build 1.017.005.127936, 2026-12-10
+KEEPALIVE_MAX=8 (instead of 256) so that the table is full after a few armies; same save (turn 113), automated WASD pan
+3 rounds x (left, right, down, up) x 15 s. Status file of the fix DLL (the 5-minute summary covers only the first ~70 s
+of the pan; the game was closed before the 10-minute summary):
+
+Age of Performance fix DLL v2.2.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
+XInput throttle ACTIVE (disconnected slots are polled only every 1000 ms)
+Binding prefilter ACTIVE (Noesis+0x43350)
+World map fix ACTIVE for build 1.017.005.127936 (keep-alive on, freeze on, max. 8 armies, eviction on, time limit -1 s [-1 = unlimited], AOW4.exe at 0000000140000000)
+Summary after 5 min: XInput 59180 calls, 58149 throttled (98.3 %); prefilter 1164089 calls, 1132951 skipped (97.3 %); world map 8 armies kept
+  world map details: 44 times kept, 18 came back into view, 29159 re-checks while kept, 18 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+
+Result: no crash during the whole 3-minute pan, no stale entries; 18 armies handed back to the game (evicted) in the first
+~70 s. Game closed normally afterwards.

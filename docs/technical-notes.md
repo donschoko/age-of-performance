@@ -10,10 +10,31 @@ symbols, from sampling profiles, hooks, RTTI names, assert texts and exported sy
 |---|---|---|
 | AOW4.exe | `0x6afc4f9b` (2026-11-17) | v1.17004.127390, 41.7 MB, preferred image base `0x140000000`, `DYNAMIC_BASE`, PDB referenced (`c:\.workspace\artifacts_steam\AOW4.pdb`) but not shipped. `.text` is SteamStub-encrypted on disk (`.bind` section) and decrypted at the entry point. |
 | Noesis.dll | `0x6707ea85` (2024-10-10) | 10,988 exported C++ symbols, no RTTI (classes via the 1,328 exported vtables `??_7…@6B@`). |
-| AOW4.exe (update) | `0x6b18160d` (2026-12-08) | v1.017.005.127936, Steam build 27234441. Not yet analysed. Changed: `AOW4.exe`, `DotNetBindings.dll`, many content files and four XAML files (`OptionsScreen`, `IntroScreen`, `SectorLabelEconomy.dict`, `StrategicOperationLaunchScreen`). Unchanged: `Noesis.dll`, `Tooltips.xaml`. |
+| AOW4.exe (update) | `0x6b18160d` (2026-12-08) | v1.017.005.127936, Steam build 27234441. Changed: `AOW4.exe`, `DotNetBindings.dll`, many content files and four XAML files (`OptionsScreen`, `IntroScreen`, `SectorLabelEconomy.dict`, `StrategicOperationLaunchScreen`). Unchanged: `Noesis.dll`, `Tooltips.xaml`. World map code unchanged apart from its addresses (see below). |
 
-All AOW4.exe addresses below are **RVAs**. Under Wine the image is loaded at its preferred base, so the virtual address is
-`0x140000000 + RVA`. Noesis addresses are RVAs in Noesis.dll.
+All AOW4.exe addresses below are **RVAs in build 127390**. Under Wine the image is loaded at its preferred base, so the
+virtual address is `0x140000000 + RVA`. Noesis addresses are RVAs in Noesis.dll.
+
+### Build 127936: what moved
+
+Compared on 2026-12-10 with a memory image of the new build (`tools/perf-auswertung/build-abgleich.py`: candidates from
+`.pdata` with similar length, instructions compared after masking call/jump targets and RIP-relative addresses). Every
+function the world map fix touches or relies on has **identical instructions** in both builds, including all structure
+offsets (`+0x378`, `+0x100`/`+0x64`, `+0xe0`, `+0x148`/`+0x150`, `+0x1e1`). Only the addresses moved:
+
+| Function | 127390 | 127936 |
+|---|---|---|
+| `TStackE::UpdateModelPresence` | `0xe591e0` | `0xe5b130` |
+| `TStackE::DestroyModel` | `0xe24a20` | `0xe26b00` |
+| Model build (called from `UpdateModelPresence`) | `0xe13820` | `0xe158b0` (one assert line number changed: `0xe54` → `0xe59`) |
+| View release `0x7ec090` (`V+0x150 == 0` → `DestroyView`) | `0x7ec090` | `0x7ed1f0` |
+| `TGCMViewer::DestroyView` | `0x7e7370` | `0x7e84d0` |
+| Animation selection (reads `I+0x1e1`) | `0x809720` | `0x80a870` |
+| View build, sets `I+0x1e1` (`GCMObject.cpp`) | `0x7f3af0` | `0x7f4c40` |
+| `TStackE` vftable (RTTI, primary, offset 0, no derived classes) | `0x1c9e768` | `0x1ca3c18` |
+
+The call targets inside `UpdateModelPresence` map one to one (`0x8203c0`→`0x821510`, `0xe54330`→`0xe56280`,
+`0x769e90`→`0x76aed0`, build, destroy).
 
 Engine: Triumph's Creator engine. Source paths found in assert texts: `AoW\AoWC`, `AoW\Game`, `Creator\GC`, `Creator\RE`
 (rendering), `Creator\EK` (kernel/memory).
@@ -127,6 +148,26 @@ after only 0.2–1.6 s (flickering at the view border). Median lifetime of new v
 - Hook on `DestroyModel`: forget the entry (death, merge, rebuild), write nothing back.
 - Limit: 256 kept armies by default (`KEEPALIVE_MAX`). In a 5.5-hour session the limit was reached after ~70 minutes.
   No crashes and no stuck animations were noticed in about 15 hours of normal single-player play with the fix active.
+- **Why the table filled up (measured 2026-12-10):** the game calls `UpdateModelPresence` for kept armies all the time
+  (29,159 calls in the first ~70 s of panning with 8 kept armies, about 390 per second at 60 fps, i.e. roughly once per
+  frame per kept army), so the calls do not stop.
+  An entry only leaves the table when its army comes back into view (`z != 0`), dies or is rebuilt. Armies the camera
+  never returns to stay in the table forever.
+- **v2.2: eviction instead of stopping.** When a new army leaves the view and the table is full, the entry with the oldest
+  time stamp (= the army that has been off-screen the longest) is removed: its animation flags are restored, and the
+  original `UpdateModelPresence` is called for that army, so the game decides with its own rules and destroys the model
+  (`z == 0`) or keeps it (border, forced). Before that, the entry is checked: `[stack]` must still be the `TStackE`
+  vftable and `[stack+0x378]` the same model. A destroyed army fails this check, because the destructor writes the base
+  class vftables and the game's allocators (dlmalloc, rpmalloc, mimalloc) store their free-list link in the first word;
+  such entries are only forgotten. If the first army seen does not carry the expected vftable at all, eviction switches
+  itself off (status file). All reads go through `ReadProcessMemory`, so a stale pointer cannot crash the hook. The call
+  happens outside the lock, because the original may call the (hooked) `DestroyModel`.
+- Stress test with `KEEPALIVE_MAX=8` (build 127936, 3-minute pan, the 5-minute summary covers its first ~70 s):
+  44 armies kept, 18 came back into view, 18 evicted, no stale entries; no crash during the whole pan.
+- 15-minute pan with `KEEPALIVE_MAX=32` (build 127936): 260 times kept, 180 came back into view, 48 evicted, no stale
+  entries, no crash; spikes almost as low as with 256 (see README). With 256 the table never held more than 67 armies,
+  because the pan pattern keeps returning to known areas. Memory cost of kept armies: not measurable (RSS + swap 8.7–9.2 GB
+  in all runs, with or without the fix).
 
 | Run (automated 2-minute pan) | > 80 ms | > 50 ms | > 33 ms | Median |
 |---|---|---|---|---|
@@ -209,22 +250,43 @@ returns without effect. Measured: 5.01 → 2.38 ms/frame (inclusive) in the batt
   [`xaml-fix/xaml-fix.py`](../xaml-fix/xaml-fix.py). Original SHA-256 `a3296285…`, converted `f41e6e7e…`. The game reads the
   XAML files loosely from the `Content` folder at startup.
 
-### Regression of fix 4 with build 127936 (2026-12-10)
+### Regression of fix 4 with build 127936 (2026-12-10) and version 2 (2026-12-11)
 
-- Symptom: tooltips of type `ParsedText` (13 type assignments in `Strategic/TopBarScreen.xaml` alone, plain-text buttons
-  elsewhere) show the template of the **`Unit`** trigger with an empty data context. Visible parts: four placeholder boxes
-  (`SmallEmptyDefenseStructure`) under `INTERFACE@TEXT@DEFENSE_STRUCTURES`, HP and XP fields without numbers, "Morale:",
-  "AND MORE", movement ":/", "Inspect". Typed tooltips (`Unit`, `IncomeResource`, `HeroCap`, `Shield`, `CombatPreview`
-  via `InWorldStrategicCombatPopupVM`, map hexes) are correct. The game log shows no Noesis error for it.
+- Symptom (version 1, all 145 triggers converted): tooltips of type `ParsedText` (13 type assignments in
+  `Strategic/TopBarScreen.xaml` alone, plain-text buttons elsewhere) show a wrong template with an empty data context:
+  four placeholder boxes (`SmallEmptyDefenseStructure`) under `INTERFACE@TEXT@DEFENSE_STRUCTURES`, "Morale:", "AND MORE".
+  Typed tooltips are correct. The game log shows no Noesis error for it. (The note of 2026-12-10 assumed the `Unit`
+  template; the bisection below shows that keeping `Unit` as a DataTrigger does not help.)
 - Reproduction: benchmark save, world map, hover the 16 icons of the top bar one after another (~2.2 s each), detect the
-  black boxes automatically (16×16 blocks with all pixels ≤ 6 of 255). Original `Tooltips.xaml`: 0 of 16 broken.
-  Converted: 11 of 16 (the 5 correct ones are typed tooltips). Same session, same save, game restarted between the runs.
-- The update changed neither `Tooltips.xaml` nor `Noesis.dll`. The difference must come from `AOW4.exe` /
-  `DotNetBindings.dll`, e.g. the order in which `TooltipExtension.Type`, `DataContext` and the style are set, or reused
-  tooltip controls. A property trigger that keeps the `Unit` match although the type is now `ParsedText` would explain the
-  picture. This is a hypothesis; the DataTrigger version re-evaluates through its binding and is not affected.
-- `xaml-fix.py` reads the PE TimeDateStamp of `AOW4.exe` from the file header (readable despite SteamStub) and refuses to
-  apply the conversion on builds other than `0x6afc4f9b`.
+  black boxes automatically (16×16 blocks with all pixels ≤ 6 of 255). Original `Tooltips.xaml`: 0 of 16 broken,
+  version 1: 11 of 16 (2026-12-10). The update changed neither `Tooltips.xaml` nor `Noesis.dll`, only `AOW4.exe` and
+  `DotNetBindings.dll`.
+- The enum `UI.Game.TooltipType` (its member names are stored as one string list after `UI.Game.TooltipType` in
+  `.rdata`) has the same 135 names in both builds. 11 trigger values of the style are **not** among them: `Shield` (#3),
+  `Tome` (#31), `Operation` (#40), `House` (#45), `World` (#46), `RaceTrait` (#51), `City` (#95), `Quest` (#99),
+  `UnitCombatEnter` (#112), `Faction` (#114), `Pickup` (#122) (# = position among the 145 triggers; `ParsedText` is #0).
+- Bisection with the automated test (one fresh game start per variant):
+
+  | Converted triggers | Broken top-bar tooltips |
+  |---|---|
+  | all 145 (version 1, 2026-12-10) | 11 of 16 |
+  | all except `ParsedText` | 12 of 16 |
+  | all except `Unit` | 12 of 16 |
+  | #0–71 only | 0 of 16 |
+  | #72–144 only | 12 of 16 |
+  | all except `City` | 12 of 16 |
+  | **all except the 11 values not in the enum (version 2)** | **0 of 16**, combat preview correct |
+
+  So some of the property triggers with values outside the enum match `ParsedText` tooltips on build 127936 (perhaps the
+  failed string-to-enum conversion yields 0 = `ParsedText`; with the first half only, the later `ParsedText` handling still
+  wins, but that part is a guess). As DataTriggers these 11 compare the bound enum value with a name it can never have.
+- Version 2 (`xaml-fix.py`, 2026-12-11) leaves these 11 as DataTriggers, exactly as in the original, and converts the
+  other 134. Converted SHA-256 `72c77e2a…`. It reads the PE TimeDateStamp of `AOW4.exe` and applies only to `0x6afc4f9b`
+  and `0x6b18160d`; a version-1 file is detected and replaced, starting from the backed-up original.
+- Effect (same save, alternating order o/v/o/v, 6 rounds over the 16 top-bar icons, 1.2 s hover + 0.6 s away each, no
+  screenshots, MangoHud, 60 fps limit, 12,600 frames per run): frames > 33 ms 66 / 69 → 0 / 0, > 25 ms 174 / 170 → 88 / 85,
+  99th percentile 29.3 / 29.0 → 20.5 / 20.0 ms, time over 16.7 ms 1650 / 1621 → 1282 / 1304 ms per minute, mean CPU load
+  34.0 → 32.6 %. Data: `data/tooltip-fix-v2-build127936-2026-12-11.txt`.
 
 ## 5. Battle frame breakdown
 

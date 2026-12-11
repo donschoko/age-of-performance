@@ -1,0 +1,26 @@
+Tooltip fix (4) version 2, game build 1.017.005.127936, 2026-12-11
+All runs: benchmark save (turn 113), fresh game start per run, no mods, 60 fps limit, fix DLL v2.2.0 (all fixes on).
+
+1) Which triggers break plain-text tooltips: automated top-bar test (16 icons hovered, ~2.2 s each, screenshot, count
+   16x16 blocks that are almost pure black; >= 8 blocks = broken tooltip). Original Tooltips.xaml: 0 of 16 (2026-12-10).
+   Trigger numbers = position among the 145 triggers of TooltipContentControlStyle (ParsedText = #0).
+
+   converted triggers                                     broken   combat preview (2 positions)
+   all except ParsedText (144)                             12/16   ok, ok
+   all except Unit (144)                                   12/16   ok, ok
+   #0-71 only (72)                                          0/16   not tested
+   #72-144 only (73)                                       12/16   not tested
+   all except City (144)                                   12/16   not tested
+   all except the 11 values not in UI.Game.TooltipType (134)  0/16   ok, ok
+   (version 1 = all 145 converted: 11 of 16 on 2026-12-10, same test)
+   The 11 values: Shield #3, Tome #31, Operation #40, House #45, World #46, RaceTrait #51, City #95, Quest #99,
+   UnitCombatEnter #112, Faction #114, Pickup #122. The enum has the same 135 member names in builds 127390 and 127936.
+
+2) Frame times while hovering tooltips: 4 runs in alternating order (o = original file, v = version 2). Per run 6 rounds
+   over the 16 top-bar icons: move there (4 small steps), hover 1.2 s, move away to the map, 0.6 s. No screenshots.
+   MangoHud frame times of the hover phases only. "over 16.7" = sum of (frame time - 16.7 ms) per minute.
+
+   run 1 original   12600 frames  mean 16.67  median  16.6  p95  18.1  p99  29.3  >20  206  >25 174  >33  66  >50  0  max   37  over 16.7   1650 ms/min  CPU 34.2 %
+   run 2 version 2  12600 frames  mean 16.67  median  16.6  p95  18.1  p99  20.5  >20  162  >25  88  >33   0  >50  0  max   32  over 16.7   1282 ms/min  CPU 33.0 %
+   run 3 original   12599 frames  mean 16.67  median  16.6  p95  18.1  p99  29.0  >20  194  >25 170  >33  69  >50  1  max   55  over 16.7   1621 ms/min  CPU 33.8 %
+   run 4 version 2  12599 frames  mean 16.67  median  16.6  p95  18.1  p99  20.0  >20  120  >25  85  >33   0  >50  0  max   30  over 16.7   1304 ms/min  CPU 32.2 %

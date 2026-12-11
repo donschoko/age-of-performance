@@ -3,11 +3,13 @@
 
 Usage: xaml-fix.py [--game-dir DIR] status | apply [--force] | revert
 
-WARNING (2026-12-10): with game build v1.017.005 (127936, AOW4.exe TimeDateStamp 0x6b18160d) the converted style breaks
-plain-text tooltips (type ParsedText, e.g. most buttons of the top bar): they show an empty unit tooltip with four black
-boxes ("Defense structures", "Morale:", "AND MORE"). Verified with the same save: original file 0 of 16 top-bar tooltips
-broken, converted file 11 of 16. "apply" therefore refuses every build except the tested one (v1.17004.127390). Use
-"revert" if you applied it before the update.
+Version 2 (2026-12-11): 11 of the 145 triggers name tooltip types that do not exist in the game's enum
+UI.Game.TooltipType (Shield, Tome, Operation, House, World, RaceTrait, City, Quest, UnitCombatEnter, Faction, Pickup).
+As DataTriggers they never match. Since game build v1.017.005 (127936) some of them DO match as property triggers, so
+version 1 (all 145 converted) showed the wrong template for plain-text tooltips (type ParsedText, e.g. most buttons of the
+top bar: four black boxes "Defense structures", "Morale:", "AND MORE"). Version 2 leaves these 11 untouched and converts
+the other 134. Tested on build 127936 with the same save: 0 of 16 top-bar tooltips broken (version 1: 11 of 16), combat
+preview correct. "apply" replaces a version-1 file automatically (from the backup of the original).
 
 Background: the style "TooltipContentControlStyle" (Content/Title/UI/Resources/Tooltips.xaml) selects the tooltip template
 through 145 DataTriggers of the form
@@ -19,12 +21,12 @@ DataTriggers alone is ~30 % of the ~18 ms it costs to remove one floating text).
     <Trigger Property="game:TooltipExtension.Type" Value="Unit">
 behaves the same (style trigger, same order, same setters) but needs no binding. Applies to all tooltips.
 
-apply:  backs up the original to orig/ next to this script (only once, with SHA-256), replaces the 145 triggers, checks the
-        counts and XML well-formedness and writes the file atomically. Takes effect at the next game start.
+apply:  backs up the original to orig/ next to this script (only once, with SHA-256), replaces 134 of the 145 triggers,
+        checks the counts and XML well-formedness and writes the file atomically. Takes effect at the next game start.
 revert: restores the backed-up original. Steam's "Verify integrity of game files" also restores it.
 status: shows whether the game file is original, converted or unknown (e.g. after a game update), and the game build.
 """
-import argparse, hashlib, os, shutil, subprocess, sys
+import argparse, hashlib, os, re, shutil, subprocess, sys
 import xml.etree.ElementTree as ET
 
 DEFAULT_DIRS = [
@@ -39,10 +41,15 @@ STYLE_START = b'<Style x:Key="TooltipContentControlStyle" TargetType="{x:Type Co
 OLD = b'<DataTrigger Binding="{Binding (game:TooltipExtension.Type), RelativeSource={RelativeSource Self}}" Value="'
 NEW = b'<Trigger Property="game:TooltipExtension.Type" Value="'
 sha = lambda b: hashlib.sha256(b).hexdigest()
+# Trigger values that are not members of UI.Game.TooltipType (same 135 members in builds 127390 and 127936). They stay
+# DataTriggers: as DataTriggers they never match, as property triggers some of them match plain-text tooltips (127936).
+KEEP = {'Shield', 'Tome', 'Operation', 'House', 'World', 'RaceTrait', 'City', 'Quest', 'UnitCombatEnter', 'Faction', 'Pickup'}
 
 # AOW4.exe PE TimeDateStamp -> game build
-TESTED_BUILDS = {0x6afc4f9b: 'v1.17004.127390 (2026-11-17)'}        # 5.5 h of play, tooltips normal
-BROKEN_BUILDS = {0x6b18160d: 'v1.017.005.127936 (2026-12-08)'}      # plain-text tooltips broken (2026-12-10)
+TESTED_BUILDS = {
+    0x6afc4f9b: 'v1.17004.127390 (2026-11-17)',      # version 1 (all 145): 5.5 h of play, tooltips normal
+    0x6b18160d: 'v1.017.005.127936 (2026-12-08)',    # version 2: automated tooltip test 0/16 broken (2026-12-11)
+}
 
 
 def game_build(game_dir):
@@ -59,7 +66,7 @@ def game_build(game_dir):
 def build_name(ts):
     if ts is None:
         return 'unknown (AOW4.exe not readable)'
-    return TESTED_BUILDS.get(ts) or BROKEN_BUILDS.get(ts) or f'untested build (TimeDateStamp {ts:#x})'
+    return TESTED_BUILDS.get(ts) or f'untested build (TimeDateStamp {ts:#x})'
 
 
 def style_range(d):
@@ -70,21 +77,52 @@ def style_range(d):
     return (a, e) if e > a else None
 
 
+TRIGGER = re.compile(rb'(<(DataTrigger|Trigger) (?:Binding|Property)=[^>]*? Value="([^"]+)">)(.*?)(</\2>)', re.S)
+
+
 def count(d):
+    """Counts in the tooltip style: old = DataTriggers with the binding, new = property triggers, kept = KEEP values still
+    DataTriggers, new_keep = KEEP values converted (version 1 of the fix), dt/dtc = all DataTrigger open/close tags."""
     s = style_range(d)
     if not s:
         return None
     blk = d[s[0]:s[1]]
-    return dict(old=blk.count(OLD), new=blk.count(NEW), dt=blk.count(b'<DataTrigger'), dtc=blk.count(b'</DataTrigger>'))
+    z = dict(old=blk.count(OLD), new=blk.count(NEW), dt=blk.count(b'<DataTrigger'), dtc=blk.count(b'</DataTrigger>'),
+             kept=0, new_keep=0)
+    for m in TRIGGER.finditer(blk):
+        if m.group(3).decode() in KEEP:
+            z['kept' if m.group(2) == b'DataTrigger' else 'new_keep'] += 1
+    return z
+
+
+def kind(z):
+    if z is None:
+        return 'unknown'
+    if z['old'] and not z['new']:
+        return 'original'
+    if z['new'] and z['old'] == z['kept'] == len(KEEP) and not z['new_keep']:
+        return 'v2'
+    if z['new'] and not z['old']:
+        return 'v1'
+    return 'mixed'
 
 
 def convert(d):
     a, e = style_range(d)
     z = count(d)
-    if not (z['old'] == z['dt'] == z['dtc'] and z['old'] > 0 and z['new'] == 0):
+    if not (kind(z) == 'original' and z['old'] == z['dt'] == z['dtc'] and z['kept'] == len(KEEP)):
         sys.exit(f'Aborted: unexpected structure of the style {z} (game update?) - nothing changed')
-    blk = d[a:e].replace(OLD, NEW).replace(b'</DataTrigger>', b'</Trigger>')
-    return d[:a] + blk + d[e:]
+
+    def one(m):
+        if m.group(3).decode() in KEEP:
+            return m.group(0)
+        return m.group(0).replace(OLD, NEW, 1)[:-len(b'</DataTrigger>')] + b'</Trigger>'
+    blk = TRIGGER.sub(one, d[a:e])
+    n = d[:a] + blk + d[e:]
+    z2 = count(n)
+    if kind(z2) != 'v2' or z2['new'] != z['old'] - len(KEEP):
+        sys.exit(f'Aborted: conversion result unexpected {z2} - nothing changed')
+    return n
 
 
 def well_formed(d):
@@ -105,26 +143,25 @@ def game_running():
 def status(target, ts=None):
     d = open(target, 'rb').read()
     z = count(d)
+    k = kind(z)
     o = open(ORIG, 'rb').read() if os.path.exists(ORIG) else None
-    if z is None:
-        kind = 'unknown (style not found)'
-    elif z['new'] and not z['old']:
-        kind = f'CONVERTED ({z["new"]} property triggers)'
-    elif z['old'] and not z['new']:
-        kind = f'original ({z["old"]} DataTriggers with binding)'
-    else:
-        kind = f'mixed {z}'
-    print(f'Tooltips.xaml: {kind}; SHA-256 {sha(d)[:16]}')
+    text = {'unknown': 'unknown (style not found)',
+            'original': f'original ({z["old"]} DataTriggers with binding)' if z else '',
+            'v2': f'CONVERTED, version 2 ({z["new"]} property triggers, {z["kept"]} unused DataTriggers kept)' if z else '',
+            'v1': f'CONVERTED, version 1 (all {z["new"]} triggers; breaks plain-text tooltips in build 127936)' if z else '',
+            'mixed': f'mixed {z}'}[k]
+    print(f'Tooltips.xaml: {text}; SHA-256 {sha(d)[:16]}')
     if o is not None:
         print(f'Backup: {ORIG} (SHA-256 {sha(o)[:16]}' + (', identical to the game file)' if o == d else ')'))
-        if z and z['old'] and o != d:
+        if k == 'original' and o != d:
             print('Note: the game file is original but differs from the backup -> game update? apply backs up the new version.')
     else:
         print('Backup: none')
     print(f'Game build: {build_name(ts)}')
-    if z and z['new'] and not z['old'] and ts not in TESTED_BUILDS:
-        print('WARNING: the converted style is not tested with this build' +
-              (' and is KNOWN TO BREAK plain-text tooltips' if ts in BROKEN_BUILDS else '') + ' -> run "xaml-fix.py revert".')
+    if k == 'v1':
+        print('WARNING: version 1 of the fix is applied -> run "xaml-fix.py apply" (switches to version 2) or "revert".')
+    elif k == 'v2' and ts not in TESTED_BUILDS:
+        print('WARNING: the converted style is not tested with this build -> run "xaml-fix.py revert" if tooltips look wrong.')
 
 
 def main():
@@ -144,28 +181,36 @@ def main():
         status(target, ts)
     elif a.command == 'apply':
         d = open(target, 'rb').read()
-        z = count(d)
+        k = kind(count(d))
         if ts not in TESTED_BUILDS and not a.force:
-            sys.exit(f'Not applied: game build {build_name(ts)}. ' +
-                     ('The converted style breaks plain-text tooltips in this build. ' if ts in BROKEN_BUILDS else
-                      'The fix is only tested with v1.17004.127390. ') + 'Use --force only for testing.')
-        if z and z['new'] and not z['old']:
-            print('already converted')
+            sys.exit(f'Not applied: game build {build_name(ts)}. The fix is only tested with '
+                     + ' and '.join(TESTED_BUILDS.values()) + '. Use --force only for testing.')
+        if k == 'v2':
+            print('already converted (version 2)')
             status(target, ts)
             return
-        os.makedirs(os.path.dirname(ORIG), exist_ok=True)
-        if not os.path.exists(ORIG) or open(ORIG, 'rb').read() != d:
-            if os.path.exists(ORIG):
-                shutil.copy2(ORIG, ORIG + '.old')   # keep the older backup (game update)
-            shutil.copy2(target, ORIG)
-            print(f'Original backed up: {ORIG}')
+        if k in ('v1', 'mixed'):
+            o = open(ORIG, 'rb').read() if os.path.exists(ORIG) else None
+            if o is None or kind(count(o)) != 'original':
+                sys.exit('The game file is already converted (older version) and there is no usable backup of the original. '
+                         'Restore it with Steam "Verify integrity of game files", then run apply again.')
+            print('older conversion found: starting again from the backed-up original')
+            d = o
+        else:
+            os.makedirs(os.path.dirname(ORIG), exist_ok=True)
+            if not os.path.exists(ORIG) or open(ORIG, 'rb').read() != d:
+                if os.path.exists(ORIG):
+                    shutil.copy2(ORIG, ORIG + '.old')   # keep the older backup (game update)
+                shutil.copy2(target, ORIG)
+                print(f'Original backed up: {ORIG}')
         n = convert(d)
         if not well_formed(n):
             sys.exit('Aborted: result is not valid XML - nothing changed')
         tmp = target + '.new'
         open(tmp, 'wb').write(n)
         os.replace(tmp, target)
-        print(f'converted: {z["old"]} DataTriggers -> Triggers{later}')
+        z = count(n)
+        print(f'converted: {z["new"]} DataTriggers -> Triggers, {z["kept"]} unused ones kept{later}')
         status(target, ts)
     elif a.command == 'revert':
         if not os.path.exists(ORIG):
