@@ -1,0 +1,74 @@
+Tooltip fix (4) version 2 in a large battle, game build 1.017.005.127936, 2026-12-11
+All runs: benchmark save (turn 113), fresh game start per run, no mods, fix DLL v2.2.0 (all fixes on), MangoHud
+frame times, 60 fps limit (never reached in this battle).
+
+Battle: the final siege of the benchmark save (city "Lampukistan", turn 113). Automated: load the save, attack, choose
+"automatic battle" (~25 s to resolve), then "watch replay" and record the whole replay (~725-740 s of game time). The
+replay of an automatic battle is the same every time, so runs are directly comparable. Winning the battle ends the game,
+the automatic victory save is written each time (the turn 113 save itself is never changed, checked by SHA-256 after
+every run). Phase per run: replay start + 5 s (loading hitch) to replay end - 1 s.
+o = original Tooltips.xaml, v = version 2 of xaml-fix.py (134 of 145 triggers converted).
+
+1) Frame times, alternating order without profiler (runs 1-4), plus one earlier original run (explore-1).
+   "over16,7" = sum of (frame time - 16.7 ms) per minute.
+
+   explore-1 original  22928 frames  mean 31.93  median 28.7  p95 48.3  p99 76.7  >33 4623  >50  970  max 359  over16,7 28618 ms/min  CPU 35.7 %
+   run 1 version 2     24256 frames  mean 29.73  median 28.3  p95 39.8  p99 56.1  >33 3271  >50  369  max 293  over16,7 26297 ms/min  CPU 37.1 %
+   run 2 original      23173 frames  mean 31.46  median 28.2  p95 47.3  p99 75.5  >33 4314  >50  949  max 345  over16,7 28149 ms/min  CPU 35.6 %
+   run 3 version 2     24331 frames  mean 29.51  median 28.0  p95 39.7  p99 55.9  >33 3156  >50  362  max 284  over16,7 26045 ms/min  CPU 37.5 %
+   run 4 original      22679 frames  mean 32.24  median 29.0  p95 48.6  p99 77.3  >33 4752  >50 1008  max 355  over16,7 28923 ms/min  CPU 35.6 %
+
+                       fps    frames >80 ms   >80 ms per minute   time spent in frames >50 ms
+   explore-1 original  31.3   199             16.3                9.8 %
+   run 1 version 2     33.6    71              5.9                3.7 %
+   run 2 original      31.8   198             16.3                9.6 %
+   run 3 version 2     33.9    73              6.1                3.7 %
+   run 4 original      31.0   204             16.7               10.1 %
+
+   Version 2 vs. original (means of the runs): frames > 80 ms per minute 16.4 -> 6.0 (-63 %), frames > 50 ms 976 -> 366
+   (-62 %), 99th percentile 76.5 -> 56.0 ms, 95th percentile 48.1 -> 39.8 ms, fps 31.4 -> 33.8 (+8 %). Median frame time
+   unchanged (~28.5 ms): the fix removes the floating-text spikes (creating and destroying the texts), not the base load.
+
+2) Where the main thread spends its time (perf call stacks of the first 400 s of the replay, ~217 samples/s, frame root
+   TApplication::vf19 at AOW4+0x100860; one run each, with the profiler running).
+
+   main thread per frame                                     original    version 2
+   total                                                     34.0 ms     30.5 ms   (29.4 / 32.8 fps)
+   floating texts (TUIInWorldPopupVM, create/destroy)         3.55 ms     1.49 ms
+   Noesis view (TGCNoesisUIView::vf22, layout/OnLoaded)       5.36 ms     4.50 ms
+   unit banners (TTacticalUnitBannerRecord)                   3.85 ms     3.95 ms
+   FX renderer (TFXDefaultRenderer::vf16)                     4.29 ms     4.12 ms
+   renderer (TRERenderer) / Noesis rendering                  2.87 / 2.14 2.55 / 2.06 ms
+
+   Frames > 50 ms in the version 2 run (229 frames): main thread ~62 ms of CPU time, every area roughly twice as expensive
+   as in an average frame (banners 7.5, Noesis view 11.6, FX 7.4 ms); no single cause. CPU clock constant (3.07 GHz),
+   about 4.4 GB of swap in use on the system during the battle (16 GB RAM); see 4) for why that is not the cause.
+
+3) Outline of the floating texts (GC/Popup.xaml, test variants only, the game file was restored after every run).
+   Every floating text draws its outline with four shadow copies of the whole text (one ItemsControl + TintEffect each,
+   offset by 1 px) behind the main text. All three runs with version 2 of the tooltip fix and 5 screenshots each in the
+   last two minutes of the replay (so "v" here is slightly worse than runs 1 and 3 above).
+   s = the four shadow copies collapsed (no outline), e = the four copies under ONE shared TintEffect.
+
+   s no outline        24948 frames  mean 28.82  median 28.0  p95 35.5  p99 47.3  >33 2277  >50  199  max 284  over16,7 25231 ms/min  CPU 38.1 %
+   e one effect        24312 frames  mean 29.78  median 28.3  p95 39.9  p99 56.3  >33 3400  >50  365  max 278  over16,7 26352 ms/min  CPU 37.2 %
+   v version 2         23869 frames  mean 30.37  median 28.9  p95 40.8  p99 57.7  >33 3778  >50  401  max 276  over16,7 27011 ms/min  CPU 37.1 %
+
+                       fps    frames >80 ms   >80 ms per minute   time spent in frames >50 ms
+   s no outline        34.7    31              2.6                2.0 %
+   e one effect        33.6    68              5.6                3.7 %
+   v version 2         32.9    69              5.7                3.9 %
+
+   One shared effect brings nothing: the cost lies in the four extra element trees per text (created, laid out and
+   destroyed with every text), not in the effect passes. Without the shadow copies the remaining spikes halve again
+   (frames > 80 ms per minute 5.6-6.1 -> 2.6, > 50 ms 362-401 -> 199; one run), but the texts lose their dark outline and
+   are harder to read on bright ground. Not part of any fix; a cheaper outline (e.g. a text stroke on the main text) is
+   an idea for the developers.
+
+4) Memory and paging during the replay (sampled once per second: /proc/<pid>/stat and the main thread's stat).
+   Major page faults 2-12 per second (far too few to cause 50 ms frames), main-thread system time ~33 ms per second in
+   seconds with and without frames > 50 ms alike. Main thread user time ~865 ms per second (~87 % busy). So the spikes are computation on the
+   main thread, not swapping, although 1-2 GB of the game were swapped out.
+
+   seconds with frames > 50 ms: s 137, e 215, v 229 (of ~720)
+   major faults per second (with / without spike): s 2.9 / 2.8, e 12.0 / 4.8, v 3.4 / 2.2

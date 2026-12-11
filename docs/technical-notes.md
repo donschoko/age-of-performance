@@ -288,6 +288,36 @@ returns without effect. Measured: 5.01 → 2.38 ms/frame (inclusive) in the batt
   99th percentile 29.3 / 29.0 → 20.5 / 20.0 ms, time over 16.7 ms 1650 / 1621 → 1282 / 1304 ms per minute, mean CPU load
   34.0 → 32.6 %. Data: `data/tooltip-fix-v2-build127936-2026-12-11.txt`.
 
+### Fix 4 in battle (build 127936, 2026-12-11)
+
+- Benchmark: the final siege of the benchmark save (turn 113), automated: attack → automatic battle (~25 s) → battle report
+  → "watch replay" (730–745 s, identical every run) → close → victory screen → quit without saving. Winning writes the
+  game's own victory save each time; the turn 113 save is checked by SHA-256 after every run. Phase: replay start + 5 s
+  to replay end − 1 s, MangoHud frame times, one fresh game start per run.
+- Frame times without profiler, alternating order (3 × original, 2 × version 2): frames > 80 ms per minute 16.3–16.7 →
+  5.9–6.1, frames > 50 ms 949–1008 → 362–369, time spent in frames > 50 ms 9.6–10.1 % → 3.7 %, 99th percentile 75.5–77.3 →
+  55.9–56.1 ms, fps 31.0–31.8 → 33.6–33.9, median 28.2–29.0 → 28.0–28.3 ms.
+- Call stacks (perf, first 400 s of the replay, root `TApplication::vf19` `0x100860`), ms per frame original → version 2:
+  main thread 34.0 → 30.5, floating texts (`TUIInWorldPopupVM`) 3.55 → 1.49, Noesis view (`TGCNoesisUIView::vf22`)
+  5.36 → 4.50, unit banners (`TTacticalUnitBannerRecord`) 3.85 → 3.95, FX renderer 4.29 → 4.12, renderer 2.87 → 2.55,
+  Noesis rendering 2.14 → 2.06.
+- Frames > 50 ms with version 2 (229 frames): ~62 ms of main-thread CPU time, every area roughly twice its average cost
+  (banners 7.5, Noesis view 11.6, FX 7.4 ms); no single cause, CPU clock constant. About 4.4 GB of swap was in use during
+  the battle (16 GB RAM, game ~8 GB resident).
+- Unit banners are now the largest UI item. `AOW4+0x3773f0` raises "ShowCollapsed", "OnScreen", "RelativePosition" and
+  "IndicatorAngleDeg" only when the value changes, but in a replay the camera moves, so the positions change every frame.
+  Each notification goes to all ~262 bindings of the banner view model; the prefilter of fix 3 (`version.dll+0x1340`)
+  itself costs ~1.06 ms per frame there. "BannerPropertyIcon" (`0x373860` → `0x141ac60`) recomputes the property icon of
+  every banner every frame: ~0.85 ms.
+- Outline test (`GC/Popup.xaml`, test variants only, version 2 applied in all runs, one run each): collapsing the four
+  shadow `ItemsControl`s: frames > 80 ms per minute 5.7 → 2.6, > 50 ms 401 → 199, 99th percentile 57.7 → 47.3 ms, 32.9 →
+  34.7 fps, but no outline (visibly less contrast on bright ground). The four copies under one shared `TintEffect`
+  (a `Grid` with `Grid.Effect` around them): 5.6 per minute, no gain. The cost is the four extra element trees per text
+  (template, layout, teardown), not the effect passes.
+- Paging is not the cause of the spikes: sampled once per second, major page faults stay at 2–12 per second and the main
+  thread's system time at ~33 ms per second, with and without frames > 50 ms; user time ~865 ms per second (~87 % busy),
+  although 1–2 GB of the game were swapped out.
+
 ## 5. Battle frame breakdown
 
 Large battle replay (siege, `Siege_City_Tier3`, snow), 25.7 fps, main thread 39.0 ms/frame, frame root

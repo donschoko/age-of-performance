@@ -3,6 +3,19 @@
 Up to v2.1.0 all versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`). v2.2.0 also
 supports v1.017.005.127936 (`0x6b18160d`).
 
+## 2026-12-11, later (measurements, no new code)
+
+- **Tooltip fix (4), version 2, measured in a large battle** (the original reason for the fix): the final siege of the
+  benchmark save, resolved automatically and watched as a replay (~730 s, identical every run), 3 original and 2 version-2
+  runs in alternating order. Frames > 80 ms per minute 16.4 → 6.0 (−63 %), frames > 50 ms 976 → 366, 99th percentile
+  76.5 → 56.0 ms, 31.4 → 33.8 fps; median frame time unchanged. Floating texts on the main thread 3.55 → 1.49 ms per frame.
+- Outline test (test variants of `GC/Popup.xaml`, not part of any fix): without the four shadow copies per floating text
+  the remaining spikes halve again (5.7 → 2.6 per minute), but the outline is gone; one shared effect for the copies brings
+  nothing.
+- Paging is not the cause of the remaining battle spikes (major faults and system time do not rise in spike seconds).
+- Unit banners are now the largest UI cost in battle (~3.9 ms per frame); analysis in `docs/technical-notes.md`.
+- Data: `data/tooltip-fix-battle-build127936-2026-12-11.txt`.
+
 ## v2.2.0 – 2026-12-11
 
 - **World map fix for game build v1.017.005.127936.** The DLL now carries a table of supported builds (127390, 127936)

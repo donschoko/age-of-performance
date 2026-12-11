@@ -29,6 +29,11 @@ timestamps of the v10 run.
 | `ui-sonde-1.txt` | UI probe (measurement DLL v11): binding notifications per view-model class and property, per frame |
 | `fix-status-v2-2026-12-05.txt` | Status file of the fix DLL v2 in a 5.5-hour session (German messages of the pre-release version): share of throttled XInput calls and skipped binding notifications |
 | `tooltip-regression-2026-12-10.txt` | Tooltip fix (4) with game build 127936: automated hover test of the 16 top-bar icons, converted vs. original `Tooltips.xaml` (11 of 16 vs. 0 of 16 broken) |
+| `tooltip-fix-v2-build127936-2026-12-11.txt` | Tooltip fix (4) version 2: bisection of the triggers that break plain-text tooltips, and frame times while hovering the top bar (original vs. version 2) |
+| `tooltip-fix-battle-build127936-2026-12-11.txt` | Tooltip fix (4) version 2 in a large battle replay: frame times (original vs. version 2), main-thread breakdown, outline test variants, paging check |
+| `worldmap-ab-build127936-2026-12-10.txt` | World map fix v2.2.0 on build 127936: 3-minute automated pans with and without the fix |
+| `worldmap-eviction-stress-2026-12-10.txt` | World map fix v2.2.0: eviction stress test with a tiny table (`KEEPALIVE_MAX` 8 and 32) |
+| `worldmap-longrun-build127936-2026-12-11.txt` | World map fix v2.2.0: 15-minute pans with growing reach, with and without the fix |
 
 Not included: perf recordings (several GB, they contain stack memory of the game process), memory images of the game
 (game code), game logs with account data.

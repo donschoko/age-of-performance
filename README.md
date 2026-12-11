@@ -17,7 +17,8 @@ official patch for everyone.
 > [`config/AgeOfPerformance.ini`](config/AgeOfPerformance.ini)); the release package follows after a longer play test.
 > v2.1.0 switches the world map fix off on this build, the other two fixes keep working.
 > **Tooltip fix (4): use the new version 2 of `xaml-fix.py`** (2026-12-11). Version 1 (in the v2.1.0 package) breaks
-> plain-text tooltips on this build; version 2 fixes that and is measured: hovering tooltips, frames over 33 ms 66–69 → 0.
+> plain-text tooltips on this build; version 2 fixes that and is measured: hovering tooltips, frames over 33 ms 66–69 → 0;
+> **in a large battle, frames over 80 ms 16.4 → 6.0 per minute (−63 %)**.
 > If you applied version 1, simply run the new `xaml-fix.py apply` (it switches automatically) or `revert`.
 > Details: [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused).
 
@@ -84,7 +85,7 @@ XInput problem is worse under Proton, but the polling pattern behind it also goe
 | 1 | Army models are destroyed and rebuilt while panning | World map stutter: 2 frames of 110–125 ms each, every few seconds of panning | **Fixed** (DLL), see [Known limitations](#known-limitations) | Frames > 80 ms per 2-minute automated pan: **14–19 → 5**; > 50 ms: 16–22 → 9; > 33 ms: 60–83 → 41; median frame time unchanged (17.5–18.4 → 18.3 ms). Build 127936 (v2.2.0, 3-minute pan): > 50 ms **9 → 0**, longest frame 76–81 → 49 ms |
 | 2 | XInput: all four controller slots are polled every frame | Constant cost in every frame | **Fixed** (DLL) | **1.26 → 0.04 ms/frame** (battle), **1.51 → 0.03 ms/frame** (world map) |
 | 3 | Noesis notifies *every* binding of a view model on *every* property change | Large battles (unit banners) | **Improved** (DLL) | `OnNotifyPropertyChanged` **5.01 → 2.38 ms/frame** in a large battle replay |
-| 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | Version 2 (2026-12-11, build 127936): hovering the top bar, frames > 33 ms **66 / 69 → 0 / 0**, > 25 ms 174 / 170 → 88 / 85, time over the 60 fps budget −21 % ([data](data/tooltip-fix-v2-build127936-2026-12-11.txt)). Version 1 broke plain-text tooltips on 127936 | Floating combat texts in battles not measured yet |
+| 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | **Fixed** (XAML, version 2 since 2026-12-11; version 1 broke plain-text tooltips on build 127936) | Large battle replay: frames > 80 ms **16.4 → 6.0 per minute**, > 50 ms 976 → 366, 99th percentile 76.5 → 56.0 ms, 31.4 → 33.8 fps ([data](data/tooltip-fix-battle-build127936-2026-12-11.txt)). Hovering the top bar: frames > 33 ms **66 / 69 → 0 / 0**, time over the 60 fps budget −21 % ([data](data/tooltip-fix-v2-build127936-2026-12-11.txt)) |
 | 5 | Hitches when opening screens (city, spellbook, leader …) | 0.5–2.4 s freezes, 6–12 per turn in the late game | **Open** | – |
 | 6 | Battles: CPU-bound frame rate (UI and 3D preparation) | Large battles at ~26 fps with the GPU at 35 % | **Partly improved** by 2–4, rest open | – |
 
@@ -150,7 +151,8 @@ Proton inside the prefix `steamapps/compatdata/1669000/pfx/drive_c/users/steamus
   the same as in 127390, only the addresses moved (see [technical notes](docs/technical-notes.md#build-127936-what-moved)).
 - **Tooltip fix (4):** version 1 (all 145 triggers) breaks plain-text tooltips on build 127936. Version 2 (2026-12-11)
   leaves the 11 triggers alone that caused this; it passed the automated top-bar test (0 of 16 broken) and the combat
-  preview, but not yet a long play session. Its effect on floating combat texts in battles is not measured yet.
+  preview and a large automated battle (see [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)),
+  but not yet a long play session.
 
 ## Problem areas in detail
 
@@ -314,12 +316,25 @@ hovered 6 times each (1.2 s each, no screenshots), 60 fps limit
 | Original (runs 1 / 3) | 174 / 170 | 66 / 69 | 29.3 / 29.0 ms | 37 / 55 ms | 1650 / 1621 ms |
 | Version 2 (runs 2 / 4) | **88 / 85** | **0 / 0** | **20.5 / 20.0 ms** | 32 / 30 ms | 1282 / 1304 ms |
 
-The effect on floating combat texts (the original reason for this fix) is not measured yet: the benchmark save is the
-autosave before the final battle, and an automatic battle would win the game and write a save.
+**In battle** (the original reason for this fix, measured 2026-12-11): the final siege of the benchmark save, resolved
+automatically and then watched as a replay (~730 s, identical every time), one fresh game start per run, alternating
+order, no profiler ([data](data/tooltip-fix-battle-build127936-2026-12-11.txt)):
+
+| Tooltips.xaml | fps | Frames > 50 ms | > 80 ms per minute | Time in frames > 50 ms | 95th / 99th percentile | Median |
+|---|---|---|---|---|---|---|
+| Original (3 runs) | 31.0–31.8 | 949–1008 | 16.3–16.7 | 9.6–10.1 % | 48.1 / 76.5 ms | 28.6 ms |
+| Version 2 (2 runs) | **33.6–33.9** | **362–369** | **5.9–6.1** | **3.7 %** | **39.8 / 56.0 ms** | 28.2 ms |
+
+The median frame time hardly changes: version 2 removes the spikes from creating and destroying floating texts, not the
+base load of the battle. With call stacks (first 400 s of the replay) the floating texts cost 3.55 ms per frame with the
+original file and 1.49 ms with version 2; the main thread needs 34.0 instead of 30.5 ms per frame.
 
 **Suggested engine fix.** Avoid the 145 per-control bindings in `Tooltips.xaml`, e.g. with property triggers or a
-template selector, and remove the 11 triggers for types that do not exist in `UI.Game.TooltipType`. Pool and reuse floating texts instead of destroying them. Draw the outline with one effect instead of four
-shadow copies.
+template selector, and remove the 11 triggers for types that do not exist in `UI.Game.TooltipType`. Pool and reuse floating texts instead of destroying them. Draw the outline without four
+shadow copies of the whole text: in the same battle (test only, version 2 applied), collapsing the copies halved the
+remaining spikes again (frames > 80 ms per minute 5.6–6.1 → 2.6, one run), but the texts lose their outline; putting the
+four copies under one shared effect brought nothing, because the cost is the extra elements, not the effect passes. A
+text stroke on the main text might keep the look at a fraction of the cost (not tested).
 
 ### 5. Hitches when opening screens (open)
 
@@ -502,11 +517,10 @@ Planned or open, roughly in order of priority:
 - **v2.2.0 release package** after a longer play test with eviction and tooltip fix version 2 (supports build 127936;
   see [Known limitations](#known-limitations)). Measure the cost of 512 kept armies (in 15-minute pans the table never
   held more than 67).
-- **Tooltip fix (4) in battles**: measure the effect on floating combat texts with a battle save that does not end the
-  game.
 - **Floating texts: reuse instead of rebuild.** Pool the popups or make their teardown cheaper (~18 ms per removed text,
-  ~3 per second). A further XAML change (one outline effect instead of four shadow copies) would change the look slightly
-  and is therefore only an option.
+  ~3 per second). The outline (four shadow copies per text) costs about half of the remaining battle spikes with version 2;
+  removing it changes the look, so it is not part of the fix. To test: a cheaper outline, e.g. a text stroke on the main
+  text instead of the copies.
 - **Other UI elements with the same pattern**, e.g. other often-created UI parts with many `RelativeSource Self` DataTriggers.
 - **Hitches when opening screens (5)**: profile with call stacks (spellbook `RefreshPages`, city and leader screens).
   Check whether the first opening is more expensive than later ones (pre-warming would then help).
@@ -531,10 +545,10 @@ engine-side fixes, ordered by effort:
 | # | Where | Suggested change | Measured potential on the test system |
 |---|---|---|---|
 | 2 | XInput polling | Poll empty slots every few seconds (Microsoft's recommendation) | 1.3–1.5 ms per frame, everywhere |
-| 4 | `Resources/Tooltips.xaml`, `TooltipContentControlStyle` | Avoid 145 `DataTrigger`s with `RelativeSource Self` binding per control (property triggers), and drop the 11 triggers for types that are not in `UI.Game.TooltipType` | 804 fewer bindings per floating text; hovering tooltips: frames > 33 ms 66–69 → 0 |
+| 4 | `Resources/Tooltips.xaml`, `TooltipContentControlStyle` | Avoid 145 `DataTrigger`s with `RelativeSource Self` binding per control (property triggers), and drop the 11 triggers for types that are not in `UI.Game.TooltipType` | 804 fewer bindings per floating text; large battle: frames > 80 ms −63 %, +8 % fps; hovering tooltips: frames > 33 ms 66–69 → 0 |
 | 3 | `TUITacticalBannerVM` and its XAML | Fewer bindings on frequently changing view models (split the view model), or per-property dispatch | 2.6 ms per frame in large battles |
 | 1 | `TStackE::UpdateModelPresence` / `DestroyModel`, `TGCMViewer` | Hide or pool army models instead of destroying them. Do not animate off-screen armies. | Panning spikes of 2 × 110–125 ms, 14–19 per 2 minutes → 5 |
-| 4 | Floating texts (`TUIInWorldPopupVM`, `GC/Popup.xaml`) | Reuse popups, one outline effect | up to ~5 ms per frame in large battles |
+| 4 | Floating texts (`TUIInWorldPopupVM`, `GC/Popup.xaml`) | Reuse popups; draw the outline without four shadow copies of the text | up to ~5 ms per frame in large battles; without the copies battle frames > 80 ms −55 % on top of fix 4 |
 | 5 | Screen opening (`TUI…ScreenVM`), `RefreshPages`, `Nakama GetUsers`, `StoreHexWorld` | Profile with symbols (we cannot) | 5–10 s of freezes per turn in the late game |
 
 Details for developers: [`docs/technical-notes.md`](docs/technical-notes.md). The text of the forum bug report:
