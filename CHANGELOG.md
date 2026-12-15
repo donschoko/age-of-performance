@@ -3,6 +3,12 @@
 Up to v2.1.0 all versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`). v2.2.0 also
 supports v1.017.005.127936 (`0x6b18160d`).
 
+## 2026-12-15 (release of v2.2.0, no new code)
+
+- **v2.2.0 released** after a play test: three normal play sessions (about 3 h 45 min) with v2.2.0 and tooltip fix
+  version 2, no crash, tooltips normal. In an 80-minute session the table of kept armies reached 250 after 75 minutes and
+  eviction took over as intended ("0 times full without eviction"). Data: `data/play-test-v2.2.0-2026-12-15.txt`.
+
 ## 2026-12-11, later (measurements, no new code)
 
 - **Tooltip fix (4), version 2, measured in a large battle** (the original reason for the fix): the final siege of the

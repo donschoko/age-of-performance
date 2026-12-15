@@ -12,9 +12,9 @@ official patch for everyone.
 > The fix DLL modifies the running game process. Use it in single player and at your own risk. No game files are
 > distributed in this repository.
 
-> **Game update v1.017.005 (build 127936, 2026-12-08):** supported by **v2.2.0** (2026-12-11), which also fixes the full
-> table of kept armies in long sessions (eviction). v2.2.0 is in this repository ([`bin/version.dll`](bin/version.dll),
-> [`config/AgeOfPerformance.ini`](config/AgeOfPerformance.ini)); the release package follows after a longer play test.
+> **Game update v1.017.005 (build 127936, 2026-12-08):** supported by **v2.2.0**, which also fixes the full table of kept
+> armies in long sessions (eviction). The [v2.2.0 release](https://github.com/donschoko/age-of-performance/releases/tag/v2.2.0)
+> is out since 2026-12-15, after automated tests and about 3 h 45 min of normal play without problems.
 > v2.1.0 switches the world map fix off on this build, the other two fixes keep working.
 > **Tooltip fix (4): use the new version 2 of `xaml-fix.py`** (2026-12-11). Version 1 (in the v2.1.0 package) breaks
 > plain-text tooltips on this build; version 2 fixes that and is measured: hovering tooltips, frames over 33 ms 66–69 → 0;
@@ -141,8 +141,10 @@ Proton inside the prefix `steamapps/compatdata/1669000/pfx/drive_c/users/steamus
   With v2.1 the table was full after 50–70 minutes in a 5.5-hour session and stayed full, so from then on new armies were
   destroyed as without the fix. v2.2.0 hands the army that has been off-screen the longest back to the game instead
   (`EVICT=1`), so the fix keeps working for the armies near the camera. v2.2.0 has passed automated tests (eviction stress
-  test, A/B pans, three 15-minute pans), a long play session with it is still pending. The memory and frame-time cost of 512 kept armies has not
-  been measured.
+  test, A/B pans, three 15-minute pans) and three play sessions (about 3 h 45 min, no crash): in an 80-minute session the
+  table reached 250 armies after 75 minutes, and from then on eviction took over as intended
+  ([`data/play-test-v2.2.0-2026-12-15.txt`](data/play-test-v2.2.0-2026-12-15.txt)). The memory and frame-time cost of
+  512 kept armies has not been measured.
 - **Multiplayer** has not been tested (see [Multiplayer](#multiplayer)).
 - **Game updates.** With a new game build the world map fix switches itself off until a new release supports that build.
   The XInput throttle and the binding prefilter only depend on `Noesis.dll` and keep working as long as that file is
@@ -152,7 +154,7 @@ Proton inside the prefix `steamapps/compatdata/1669000/pfx/drive_c/users/steamus
 - **Tooltip fix (4):** version 1 (all 145 triggers) breaks plain-text tooltips on build 127936. Version 2 (2026-12-11)
   leaves the 11 triggers alone that caused this; it passed the automated top-bar test (0 of 16 broken) and the combat
   preview and a large automated battle (see [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)),
-  but not yet a long play session.
+  and three play sessions (about 3 h 45 min) without broken tooltips.
 
 ## Problem areas in detail
 
@@ -514,9 +516,8 @@ which should match [`bin/SHA256SUMS`](bin/SHA256SUMS) when built with the same c
 
 Planned or open, roughly in order of priority:
 
-- **v2.2.0 release package** after a longer play test with eviction and tooltip fix version 2 (supports build 127936;
-  see [Known limitations](#known-limitations)). Measure the cost of 512 kept armies (in 15-minute pans the table never
-  held more than 67).
+- **Cost of 512 kept armies** (memory and frame time). In 15-minute pans the table never held more than 67 armies; in an
+  80-minute play session it reached 250 after 75 minutes (see [Known limitations](#known-limitations)).
 - **Floating texts: reuse instead of rebuild.** Pool the popups or make their teardown cheaper (~18 ms per removed text,
   ~3 per second). The outline (four shadow copies per text) costs about half of the remaining battle spikes with version 2;
   removing it changes the look, so it is not part of the fix. To test: a cheaper outline, e.g. a text stroke on the main

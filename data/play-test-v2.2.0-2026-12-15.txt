@@ -1,0 +1,57 @@
+Play test of fix DLL v2.2.0 and tooltip fix version 2 on game build 127936 (v1.017.005)
+
+Three normal play sessions by the author (own campaign, not the benchmark save), all with v2.2.0 (SHA-256 2d1e20b6...),
+default AgeOfPerformance.ini (EVICT=1, KEEPALIVE_MAX=256) and Tooltips.xaml converted with xaml-fix.py version 2:
+
+  2026-12-11  09:06-09:44   ~38 min
+  2026-12-11  15:32-17:14  ~102 min
+  2026-12-15  20:41-22:05   ~84 min
+  total                    ~3 h 44 min
+
+Result: no crash, no crash dump, tooltips looked normal (no broken or empty tooltips).
+The status file is rewritten at every game start, so only the last session is kept. Status file of 2026-12-15
+(unchanged, every 5-minute summary):
+
+2026-12-15 20:41:30 Age of Performance fix DLL v2.2.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
+2026-12-15 20:41:30 XInput throttle ACTIVE (disconnected slots are polled only every 1000 ms)
+2026-12-15 20:41:30 Binding prefilter ACTIVE (Noesis+0x43350)
+2026-12-15 20:41:33 World map fix ACTIVE for build 1.017.005.127936 (keep-alive on, freeze on, max. 256 armies, eviction on, time limit -1 s [-1 = unlimited], AOW4.exe at 0000000140000000)
+2026-12-15 20:46:33 Summary after 5 min: XInput 48868 calls, 35898 throttled (73.5 %); prefilter 375359 calls, 366603 skipped (97.7 %); world map 0 armies kept
+2026-12-15 20:46:33   world map details: 5 times kept, 5 came back into view, 208 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 0 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 20:51:33 Summary after 10 min: XInput 113408 calls, 83932 throttled (74.0 %); prefilter 29094732 calls, 28814756 skipped (99.0 %); world map 31 armies kept
+2026-12-15 20:51:33   world map details: 55 times kept, 15 came back into view, 64739 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 9 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 20:56:33 Summary after 15 min: XInput 180688 calls, 150028 throttled (83.0 %); prefilter 74814695 calls, 74105531 skipped (99.1 %); world map 33 armies kept
+2026-12-15 20:56:33   world map details: 107 times kept, 43 came back into view, 263006 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 31 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:01:33 Summary after 20 min: XInput 249028 calls, 217188 throttled (87.2 %); prefilter 112061835 calls, 110953944 skipped (99.0 %); world map 50 armies kept
+2026-12-15 21:01:33   world map details: 167 times kept, 57 came back into view, 484915 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 60 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:06:34 Summary after 25 min: XInput 313872 calls, 280860 throttled (89.5 %); prefilter 139298300 calls, 137880165 skipped (99.0 %); world map 70 armies kept
+2026-12-15 21:06:34   world map details: 312 times kept, 144 came back into view, 875260 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 98 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:11:34 Summary after 30 min: XInput 380380 calls, 346184 throttled (91.0 %); prefilter 142528724 calls, 141030623 skipped (98.9 %); world map 99 armies kept
+2026-12-15 21:11:34   world map details: 610 times kept, 362 came back into view, 1626561 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 149 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:16:34 Summary after 35 min: XInput 444668 calls, 409296 throttled (92.0 %); prefilter 175992585 calls, 174147071 skipped (99.0 %); world map 105 armies kept
+2026-12-15 21:16:34   world map details: 837 times kept, 549 came back into view, 2216164 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 183 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:21:34 Summary after 40 min: XInput 509584 calls, 473032 throttled (92.8 %); prefilter 210665847 calls, 208426104 skipped (98.9 %); world map 111 armies kept
+2026-12-15 21:21:34   world map details: 1028 times kept, 707 came back into view, 2829393 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 210 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:26:34 Summary after 45 min: XInput 572204 calls, 534480 throttled (93.4 %); prefilter 215385747 calls, 212991739 skipped (98.9 %); world map 145 armies kept
+2026-12-15 21:26:34   world map details: 1637 times kept, 1200 came back into view, 3787283 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 292 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:31:34 Summary after 50 min: XInput 633752 calls, 594856 throttled (93.9 %); prefilter 246732504 calls, 243880463 skipped (98.8 %); world map 163 armies kept
+2026-12-15 21:31:34   world map details: 1908 times kept, 1424 came back into view, 4578578 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 321 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:36:34 Summary after 55 min: XInput 695724 calls, 655652 throttled (94.2 %); prefilter 252987753 calls, 250005184 skipped (98.8 %); world map 167 armies kept
+2026-12-15 21:36:34   world map details: 2303 times kept, 1779 came back into view, 5495393 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 357 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:41:34 Summary after 60 min: XInput 756632 calls, 715388 throttled (94.5 %); prefilter 280877548 calls, 277566703 skipped (98.8 %); world map 185 armies kept
+2026-12-15 21:41:34   world map details: 2548 times kept, 1977 came back into view, 6150118 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 386 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:46:34 Summary after 65 min: XInput 817448 calls, 775028 throttled (94.8 %); prefilter 304505662 calls, 300925175 skipped (98.8 %); world map 202 armies kept
+2026-12-15 21:46:34   world map details: 2845 times kept, 2196 came back into view, 6907535 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 447 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:51:34 Summary after 70 min: XInput 878392 calls, 834800 throttled (95.0 %); prefilter 339191654 calls, 335234454 skipped (98.8 %); world map 247 armies kept
+2026-12-15 21:51:34   world map details: 3188 times kept, 2451 came back into view, 7580771 re-checks while kept, 0 evicted (table full), 0 stale entries dropped, 490 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 21:56:35 Summary after 75 min: XInput 939520 calls, 894747 throttled (95.2 %); prefilter 361342200 calls, 357104111 skipped (98.8 %); world map 250 armies kept
+2026-12-15 21:56:35   world map details: 3548 times kept, 2705 came back into view, 8426076 re-checks while kept, 1 evicted (table full), 33 stale entries dropped, 559 dropped by DestroyModel, 0 times full without eviction
+2026-12-15 22:01:35 Summary after 80 min: XInput 1001100 calls, 955163 throttled (95.4 %); prefilter 414061482 calls, 409243288 skipped (98.8 %); world map 243 armies kept
+2026-12-15 22:01:35   world map details: 3780 times kept, 2875 came back into view, 8972689 re-checks while kept, 1 evicted (table full), 40 stale entries dropped, 621 dropped by DestroyModel, 0 times full without eviction
+
+Reading:
+- All three parts ACTIVE for the whole session.
+- The table of kept armies grew to 247 after 70 minutes and 250 after 75 minutes. From then on eviction took over as
+  intended ("1 evicted (table full)", "0 times full without eviction"); entries of armies that no longer exist are
+  dropped ("40 stale entries dropped" after 80 minutes). With v2.1 the table would have stayed full from here on.
+- XInput throttle 95 % of calls, binding prefilter 98.8 % of notifications skipped (same as with v2.1).

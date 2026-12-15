@@ -34,6 +34,7 @@ timestamps of the v10 run.
 | `worldmap-ab-build127936-2026-12-10.txt` | World map fix v2.2.0 on build 127936: 3-minute automated pans with and without the fix |
 | `worldmap-eviction-stress-2026-12-10.txt` | World map fix v2.2.0: eviction stress test with a tiny table (`KEEPALIVE_MAX` 8 and 32) |
 | `worldmap-longrun-build127936-2026-12-11.txt` | World map fix v2.2.0: 15-minute pans with growing reach, with and without the fix |
+| `play-test-v2.2.0-2026-12-15.txt` | Play test of v2.2.0 and tooltip fix version 2: three normal sessions (~3 h 45 min), status file of the 80-minute session (eviction kicks in after 75 minutes) |
 
 Not included: perf recordings (several GB, they contain stack memory of the game process), memory images of the game
 (game code), game logs with account data.
