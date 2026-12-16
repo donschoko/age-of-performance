@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Age of Performance - tooltip triggers without bindings (fix for floating texts / tooltips), optional text outline.
+"""Age of Performance - XAML fixes: tooltip triggers without bindings (floating texts / tooltips), spellbook pages built
+on demand, optional text outline.
 
-Usage: xaml-fix.py [--game-dir DIR] status | apply [--outline] [--force] | revert
+Usage: xaml-fix.py [--game-dir DIR] status | apply [--outline] [--no-spellbook] [--force] | revert
+
+Spellbook fix (2026-12-16, on by default, --no-spellbook switches it off): the spellbook (world map spells and the combat
+spellbook, Content/Title/UI/Shared/SpellbookPage.xaml) stacks all its leaves on top of each other and every leaf builds the
+spell entries of BOTH its sides when the book opens, although only two pages are visible. Late game with ~96 spells this is
+one frame of ~690 ms when the book opens and ~370 ms when it closes (build 127936, late-game save, 20 opens). The fix wraps
+the two entry lists of each leaf in a Grid that starts collapsed and switches itself to visible (and stays visible) as soon
+as the game marks that page as active (IsFrontPageActive / IsBackPageActive) or turns the leaf (FlipDirection 1 / -1).
+Collapsed elements are not measured, so their entries are only built when they are needed. Looks the same: page turns,
+bookmark jumps over several leaves, and turning back were checked with the animations slowed down 8x.
 
 Optional outline (2026-12-16, --outline, off by default because it changes the look slightly): every floating combat
 text (Content/Title/UI/GC/Popup.xaml) draws its dark outline as four copies of the text shifted by 1 px, each with its own
@@ -57,6 +67,13 @@ KEEP = {'Shield', 'Tome', 'Operation', 'House', 'World', 'RaceTrait', 'City', 'Q
 # and 127936); the result must have the known SHA-256, so any game update that touches the file is refused.
 POPUP_REL = os.path.join('Content', 'Title', 'UI', 'GC', 'Popup.xaml')
 POPUP_ORIG = os.path.join(HERE, 'orig', 'Popup.xaml')
+SPELLBOOK_REL = os.path.join('Content', 'Title', 'UI', 'Shared', 'SpellbookPage.xaml')
+SPELLBOOK_ORIG = os.path.join(HERE, 'orig', 'SpellbookPage.xaml')
+SPELLBOOK_SHA = {'563673e2e371dc488b2392e5c3449419d80ca09eed6fdae2c92e2670171c108a': 'original',   # build 127936
+                 '5cda79fe8afa9bb64ff2ff77173f7c176d5dfd7b3e8520e3abafab8163684a0b': 'on-demand'}
+SPELL_OPS = (b'<ItemsControl Margin="0,-40,0,0" Visibility="{Binding IsPrimingPage, Converter={StaticResource '
+             b'BoolToVisibleCollapsedInverseConverter}}" ItemsSource="{Binding %sPageOperations}"')
+LATCH = b'<ei:ChangePropertyAction PropertyName="Visibility" Value="Visible"/>'
 POPUP_SHA = {'226f13db3bf7aaa2ff8379bcb128acd26d1481d978a9440998aafd49c5ebcd0e': 'original',
              '1e2dac7a8e60dc355012eec2d4b8f7d6c055a0d1f9d8a5d1838e984998590710': 'outline'}
 SHADOW = re.compile(rb'( *)<ItemsControl>\r\n *<ItemsControl\.Effect>\r\n *<noesis:TintEffect Color="#00004466"/>\r\n'
@@ -171,6 +188,37 @@ def outline(d):
     return n
 
 
+def spellbook_kind(d):
+    return SPELLBOOK_SHA.get(hashlib.sha256(d).hexdigest(), 'unknown')
+
+
+def spellbook_on_demand(d):
+    """Original SpellbookPage.xaml -> both entry lists of a leaf (front/back) inside a collapsed Grid that latches to
+    visible when the page becomes active or the leaf is turned. Checked against the known SHA-256 of the result."""
+    if spellbook_kind(d) != 'original':
+        sys.exit('Aborted: SpellbookPage.xaml is not the known original (game update?) - nothing changed')
+    for side, active in ((b'Front', b'IsFrontPageActive'), (b'Back', b'IsBackPageActive')):
+        head = SPELL_OPS % side
+        if d.count(head) != 1:
+            sys.exit('Aborted: spell entry list of SpellbookPage.xaml not found - nothing changed')
+        i = d.index(head)
+        e = d.index(b'</ItemsControl>', i) + len(b'</ItemsControl>')
+        ls = d.rfind(b'\r\n', 0, i) + 2
+        ind = d[ls:i]
+        inner = b'\r\n'.join(b'  ' + z for z in d[ls:e].split(b'\r\n'))
+        trig = lambda binding, value: (ind + b'    <ei:DataTrigger Binding="{Binding ' + binding + b'}" Value="' + value
+                                       + b'">' + LATCH + b'</ei:DataTrigger>\r\n')
+        new = (ind + b'<Grid x:Name="Lazy' + side + b'Ops" Visibility="Collapsed">\r\n'
+               + ind + b'  <i:Interaction.Triggers>\r\n'
+               + trig(active, b'True') + trig(b'FlipDirection', b'1') + trig(b'FlipDirection', b'-1')
+               + ind + b'  </i:Interaction.Triggers>\r\n'
+               + inner + b'\r\n' + ind + b'</Grid>')
+        d = d[:ls] + new + d[e:]
+    if spellbook_kind(d) != 'on-demand' or not well_formed(d):
+        sys.exit('Aborted: spellbook result unexpected - nothing changed')
+    return d
+
+
 def write(target, data):
     tmp = target + '.new'
     open(tmp, 'wb').write(data)
@@ -188,13 +236,25 @@ def popup_status(popup):
     print(f'Popup.xaml: {text}; SHA-256 {sha(d)[:16]}' + ('; backup in orig/' if os.path.exists(POPUP_ORIG) else ''))
 
 
+def spellbook_status(path):
+    if not os.path.isfile(path):
+        print('SpellbookPage.xaml: not found')
+        return
+    d = open(path, 'rb').read()
+    k = spellbook_kind(d)
+    text = {'original': 'original (all spell pages built when the book opens)',
+            'on-demand': 'SPELLBOOK FIX (spell pages built on demand)',
+            'unknown': 'unknown (game update?)'}[k]
+    print(f'SpellbookPage.xaml: {text}; SHA-256 {sha(d)[:16]}' + ('; backup in orig/' if os.path.exists(SPELLBOOK_ORIG) else ''))
+
+
 def game_running():
     if sys.platform != 'linux':
         return False
     return subprocess.run(['pgrep', '-f', r'^AOW4\.exe( |$)'], capture_output=True).returncode == 0
 
 
-def status(target, ts=None, popup=None):
+def status(target, ts=None, popup=None, spellbook=None):
     d = open(target, 'rb').read()
     z = count(d)
     k = kind(z)
@@ -211,6 +271,8 @@ def status(target, ts=None, popup=None):
             print('Note: the game file is original but differs from the backup -> game update? apply backs up the new version.')
     else:
         print('Backup: none')
+    if spellbook:
+        spellbook_status(spellbook)
     if popup:
         popup_status(popup)
     print(f'Game build: {build_name(ts)}')
@@ -226,20 +288,22 @@ def main():
     ap.add_argument('--game-dir', help='Age of Wonders 4 installation folder (default: Steam default locations)')
     ap.add_argument('--outline', action='store_true',
                     help='with apply: also replace the four shadow copies of floating combat texts by a text stroke')
+    ap.add_argument('--no-spellbook', action='store_true',
+                    help='with apply: leave the spellbook original (switches an applied spellbook fix off)')
     ap.add_argument('--force', action='store_true', help='apply on an untested or known-broken build (for testing only)')
     a = ap.parse_args()
-    if a.outline and a.command != 'apply':
-        sys.exit('--outline only works with apply')
+    if (a.outline or a.no_spellbook) and a.command != 'apply':
+        sys.exit('--outline and --no-spellbook only work with apply')
     dirs = [a.game_dir] if a.game_dir else DEFAULT_DIRS
     game = next((g for g in dirs if os.path.isfile(os.path.join(g, REL))), None)
     if not game:
         sys.exit('Tooltips.xaml not found. Pass the game folder with --game-dir "<path to Age of Wonders 4>".')
-    target, popup = os.path.join(game, REL), os.path.join(game, POPUP_REL)
+    target, popup, spellbook = os.path.join(game, REL), os.path.join(game, POPUP_REL), os.path.join(game, SPELLBOOK_REL)
     later = ' (game is running: takes effect at the next start)' if game_running() else ''
     ts = game_build(game)
 
     if a.command == 'status':
-        status(target, ts, popup)
+        status(target, ts, popup, spellbook)
     elif a.command == 'apply':
         d = open(target, 'rb').read()
         k = kind(count(d))
@@ -253,6 +317,11 @@ def main():
         if not a.outline and pk == 'outline' and not os.path.exists(POPUP_ORIG):
             sys.exit('The outline is applied but there is no backup of the original Popup.xaml. Restore it with Steam '
                      '"Verify integrity of game files", then run apply again - nothing changed')
+        sd = open(spellbook, 'rb').read() if os.path.isfile(spellbook) else None
+        sk = spellbook_kind(sd) if sd is not None else 'missing'
+        if a.no_spellbook and sk == 'on-demand' and not os.path.exists(SPELLBOOK_ORIG):
+            sys.exit('The spellbook fix is applied but there is no backup of the original SpellbookPage.xaml. Restore it '
+                     'with Steam "Verify integrity of game files", then run apply again - nothing changed')
         if k == 'v2':
             print('tooltip fix already applied (version 2)')
         else:
@@ -289,7 +358,22 @@ def main():
         elif pk == 'outline':
             write(popup, open(POPUP_ORIG, 'rb').read())
             print(f'outline switched off (apply without --outline): original Popup.xaml restored{later}')
-        status(target, ts, popup)
+        if a.no_spellbook:
+            if sk == 'on-demand':
+                write(spellbook, open(SPELLBOOK_ORIG, 'rb').read())
+                print(f'spellbook fix switched off (--no-spellbook): original SpellbookPage.xaml restored{later}')
+        elif sk == 'on-demand':
+            print('spellbook fix already applied')
+        elif sk == 'original':
+            os.makedirs(os.path.dirname(SPELLBOOK_ORIG), exist_ok=True)
+            if not os.path.exists(SPELLBOOK_ORIG) or open(SPELLBOOK_ORIG, 'rb').read() != sd:
+                shutil.copy2(spellbook, SPELLBOOK_ORIG)
+                print(f'Original backed up: {SPELLBOOK_ORIG}')
+            write(spellbook, spellbook_on_demand(sd))
+            print(f'spellbook fix applied: spell pages are built when they are opened{later}')
+        else:
+            print(f'spellbook fix skipped: SpellbookPage.xaml is {sk} (game update?) - left unchanged')
+        status(target, ts, popup, spellbook)
     elif a.command == 'revert':
         missing = []
         if kind(count(open(target, 'rb').read())) == 'original':
@@ -299,13 +383,19 @@ def main():
             print(f'original Tooltips.xaml restored{later}')
         else:
             missing.append('Tooltips.xaml')
+        if os.path.isfile(spellbook) and spellbook_kind(open(spellbook, 'rb').read()) == 'on-demand':
+            if os.path.exists(SPELLBOOK_ORIG):
+                write(spellbook, open(SPELLBOOK_ORIG, 'rb').read())
+                print(f'original SpellbookPage.xaml restored{later}')
+            else:
+                missing.append('SpellbookPage.xaml')
         if os.path.isfile(popup) and popup_kind(open(popup, 'rb').read()) == 'outline':
             if os.path.exists(POPUP_ORIG):
                 write(popup, open(POPUP_ORIG, 'rb').read())
                 print(f'original Popup.xaml restored{later}')
             else:
                 missing.append('Popup.xaml')
-        status(target, ts, popup)
+        status(target, ts, popup, spellbook)
         if missing:
             sys.exit(f'no backup of {" and ".join(missing)} next to this script (it was changed by another copy of '
                      'xaml-fix.py): run revert there, or use Steam "Verify integrity of game files"')

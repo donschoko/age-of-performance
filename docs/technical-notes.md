@@ -418,7 +418,33 @@ From 12 logs (2,018 hitches ≥ 0.5 s, 1,850 s):
   called in bursts on the main thread (12,877 and 42,038 calls per session). Hitches with more than 20 such calls have a
   median of 1.12 s.
 
-Not yet profiled with call stacks.
+### Spellbook (fixed in v2.4.0)
+
+Profile (build 127936, late-game save, perf with call stacks on the main thread, 5 opens): 650 ms main thread per spike
+frame. 57 % in measure: `ItemsControl::MeasureOverride` → `FrameworkElement::ApplyTemplate` → `StackPanel`/`UniformGrid`
+measure, i.e. generating the item containers of the spell lists (DataTemplate `SpecialOperationEntry`).
+`DependencyObject::Init` 212 ms, `Grid::OnInit` 169 ms, `FrameworkTemplate::Apply` / `FrameworkElement::Clone` 143 ms,
+the view class `TUISpellbookPageV` 58 ms, `WrapPanel` 61 ms, recursive `ResourceDictionary` lookups. Closing (321 ms per
+frame): `BaseUICollection::ClearItems`, `ContentPresenter::OnDestroy`, `ItemContainerGenerator::RemoveAll` etc.
+
+Structure: `SpellbookScreen.xaml` line 469, `ItemsControl ItemsSource="{Binding Pages}"` with a `Grid` panel, so every
+leaf (`SpellbookPageV`) exists at once, ordered by `ZIndex`. Each leaf has `PageContentsFront` and `PageContentsBack`, each
+with an `ItemsControl` (`FrontPageOperations` / `BackPageOperations`, `UniformGrid` 2×3); the visible side is chosen by
+opacity bound to `PageScale.ScaleX`. View model properties per leaf: `IsFrontPageActive`, `IsBackPageActive` (used in the
+original only for `FocusPointScope.IsEnabled`), `FlipDirection` (0 at rest, ±1 while turning, 2 on the first leaf in the
+benchmark save), `ZIndex`, `FrontPageIndex`, `IsPrimingPage`. The log shows one "Cannot register duplicate name" per built
+entry (`SkillFrame`, `BaseIcon`): 96 per open before, 9 after the fix.
+
+The fix wraps both `ItemsControl`s in a `Grid Visibility="Collapsed"` with `ei:DataTrigger` + `ChangePropertyAction`
+(`Visibility` → `Visible`) on `Is…PageActive = True`, `FlipDirection = 1` and `FlipDirection = -1`. Nothing ever sets
+it back, so a built page stays built. During a turn the leaf's flip trigger fires at the start of the animation, and the
+page underneath becomes active at the same time, so both are built before they become visible (checked with all
+durations ×8 and the view model values printed on every page). The combat spellbook (`TacticalOperationScreenVM`) uses
+the same view. Remaining cost when opening (~270 ms): `RefreshPages` (~53 ms) and the two visible pages.
+
+Other screens are not yet profiled with call stacks. City screen, late-game save: recruiting a unit (one frame of
+~176 ms plus one of ~80 ms) is +35 ms Noesis (`VirtualizingStackPanel` regenerates the list containers, ApplyTemplate),
++30 ms simulation (`TGCGameSession` → `TWorld`), +10 ms rendering compared to a normal frame, without a single hot spot.
 
 ## Other observations
 

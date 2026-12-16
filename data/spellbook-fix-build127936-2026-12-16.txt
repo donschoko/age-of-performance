@@ -1,0 +1,97 @@
+Spellbook fix (xaml-fix.py, on by default since v2.4.0) - measurements, game build v1.017.005.127936, 2026-12-16
+==================================================================================================================
+
+Setup: test system from the README (Ryzen 7 7435HS without boost, RTX 4060 Laptop, Proton-CachyOS), fix DLL with default
+settings in all runs, tooltip fix version 2 applied in all runs. Benchmark save: autosave turn 113 of a single-player game
+(late game, ~96 world map and combat spells known). Every run starts the game fresh and loads the same save.
+Frame times: MangoHud CSV, aligned to the click times with the file creation time of the CSV.
+"Longest frame" = longest single frame in the 2.8 s after the click. Order of the runs: o z o z o z (o = original
+SpellbookPage.xaml, z = spellbook fix). Each run opens the world map spellbook 10 times and closes it with ESC.
+
+
+1. Cause (before the fix)
+--------------------------
+- Opening the world map spellbook: one frame of ~690 ms, every time (not only the first time).
+  The game itself only logs TUISpellbookScreenVM::RefreshPages with ~53 ms of it.
+- Call stacks (perf, main thread, 5 opens, 650 ms main thread per spike frame): 57 % in Noesis measure ->
+  ItemsControl::MeasureOverride -> ApplyTemplate -> UniformGrid/StackPanel measure, i.e. building the spell entries
+  (DataTemplate "SpecialOperationEntry"); DependencyObject::Init, Grid::OnInit, FrameworkTemplate::Apply /
+  FrameworkElement::Clone. No single hot spot - simply too many elements.
+- Why so many: SpellbookScreen.xaml shows all leaves of the book in one ItemsControl with a Grid panel (stacked, ZIndex
+  from the view model). Every leaf (SpellbookPage.xaml) has a front and a back side, each with its own ItemsControl of up
+  to six entries (UniformGrid 2x3). Which side you see is only an opacity switch (PageScale.ScaleX +1 / -1). So all
+  entries of all leaves are built, although only two pages are visible. The game log shows this directly: every open
+  logs 96 times "Cannot register duplicate name 'SkillFrame'" and 96 times "'BaseIcon'" (one more message per additional
+  built entry, so ~96 entries).
+- Closing (ESC): one frame of ~350 ms = tearing all of it down again (ClearItems, OnDestroy, DetachContainerItem).
+
+
+2. The fix
+-----------
+Each of the two entry lists of a leaf is wrapped in a Grid that starts collapsed:
+
+    <Grid x:Name="LazyFrontOps" Visibility="Collapsed">
+      <i:Interaction.Triggers>
+        <ei:DataTrigger Binding="{Binding IsFrontPageActive}" Value="True"><ei:ChangePropertyAction PropertyName="Visibility" Value="Visible"/></ei:DataTrigger>
+        <ei:DataTrigger Binding="{Binding FlipDirection}" Value="1"><ei:ChangePropertyAction PropertyName="Visibility" Value="Visible"/></ei:DataTrigger>
+        <ei:DataTrigger Binding="{Binding FlipDirection}" Value="-1"><ei:ChangePropertyAction PropertyName="Visibility" Value="Visible"/></ei:DataTrigger>
+      </i:Interaction.Triggers>
+      <ItemsControl ... ItemsSource="{Binding FrontPageOperations}" .../>   (unchanged)
+    </Grid>
+
+(same for the back side with IsBackPageActive). Collapsed elements are not measured, and an ItemsControl only generates
+its items when it is measured. IsFrontPageActive / IsBackPageActive are already set by the game for the two open pages
+(the original XAML uses them only for gamepad focus); FlipDirection is set when a leaf is turned. The action only ever
+sets Visible, so a page that was shown once stays built (no rebuild when turning back).
+First open after the change: 9 instead of 96 "duplicate name" messages per name.
+
+
+3. Frame times (longest frame per action, ms)
+----------------------------------------------
+Run           open: median   min-max    close: median   min-max
+1 original         672      666-676          347       337-362
+2 fix              267      262-278          154       141-158
+3 original         685      672-691          350       339-361
+4 fix              266      262-271          154       140-158
+5 original         671      656-681          347       339-351
+6 fix              267      262-271          152       139-155
+
+All 30 + 30:    open 673 -> 267 ms (-60 %), close 347 -> 154 ms (-56 %).
+The remaining ~270 ms when opening contain RefreshPages (~53 ms, C++ view model) and building the two visible pages.
+
+
+4. Does it look the same?
+--------------------------
+a) Pixel comparison: in every run the same five views were captured (book just opened; after "next page"; after the
+   combat-spells bookmark, which turns four leaves at once; after "previous page"; after the first bookmark, back to the
+   start). Book area 1050x770 px, largest channel difference per pixel:
+
+   view   original vs original   fix vs fix   original vs fix    (mean abs. difference; pixels > 24)
+   1        0.20 / 0.06 %          0.23 / 0.05 %   0.20 / 0.05 %
+   2        0.53 / 0.48 %          0.52 / 0.45 %   0.50 / 0.43 %
+   3        0.18 / 0.02 %          0.19 / 0.02 %   0.17 / 0.02 %
+   4        0.15 / 0.03 %          0.18 / 0.02 %   0.21 / 0.02 %
+   5        0.17 / 0.03 %          0.18 / 0.02 %   0.17 / 0.05 %
+
+   Original vs fix is within the noise between two original runs (animated book glow, particles).
+b) Page turns with all animations slowed down 8x (test variant only) and the view model values printed on every page:
+   turning forward, turning back, and bookmark jumps over four leaves in both directions. Every leaf that turns shows its
+   content on both sides during the turn, and every destination page is filled before the turn ends.
+c) Casting from the book (world map): selecting a ready spell, target mode, casting on an enemy army, and the book
+   afterwards: normal.
+d) Combat spellbook (same SpellbookScreenV / SpellbookPage.xaml, view model TacticalOperationScreenVM): see section 5.
+
+
+5. Combat spellbook
+--------------------
+The combat spellbook (siege battle from the same save, manual combat, view model TacticalOperationScreenVM) uses the same
+SpellbookScreenV and SpellbookPage.xaml. 1 original run + 1 fix run, each: open the book, "next page", favourites
+bookmark, combat-spells bookmark (4 views), then open and close it 5 more times.
+
+Longest frame (ms)    original: median (min-max)    fix: median (min-max)    (6 opens / closes per run)
+open                  330 (326-389)                 188 (182-217)
+close                 176 (170-177)                  79 (74-139)
+
+Pixel comparison of the 4 views (book area as above, original vs fix): mean abs. difference 0.18-0.30, pixels > 24:
+0.06-0.10 % - the same level as the noise between two original runs on the world map. The last double page (4 spells
+and empty slots) and the favourites page (3 spells and empty slots) look the same in both.

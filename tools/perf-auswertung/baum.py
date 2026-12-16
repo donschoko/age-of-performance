@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Aufrufbaum des AoW4-Hauptthreads aus einer Stapel-Aufnahme (stapel-aufnahme.sh), angelegt 28.11.2026.
-Aufruf: baum.py <stapel-*.data> [--mh mangohud.csv] [--von HH:MM:SS --bis HH:MM:SS] [--schwelle 1.5] [--tiefe 40] [--top 50]
+Aufruf: baum.py <stapel-*.data> [--mh mangohud.csv [--spitzen MS | --ohne-spitzen MS]] [--von HH:MM:SS --bis HH:MM:SS] [--schwelle 1.5] [--tiefe 40] [--top 50]
+       [--aktion lauf.log:name[,name] [--fenster 2.8]]  (16.12.: nur Messfenster nach UI-Aktionen, siehe ui-aktionen.py)
        [--wurzel 0x1008c0]  (Baum ab dieser AOW4-Funktion statt ab Thread-Start; nötig, weil die Ketten fast nie bis
                              RtlUserThreadStart reichen. 0x1008c0 = TApplication::vf19 = ein Bild der Hauptschleife)
 Entrollt jede Probe über stapel.py (.pdata), benennt AOW4-Funktionen über RTTI (virtuelle Methode), Assert-Pfade und
@@ -9,6 +10,7 @@ Ausgabe: Abbruchgründe · Funktionen nach Gesamtzeit (inklusive) · Baum von ob
 Zwischenspeicher der entrollten Ketten: <data>.ketten.pkl"""
 import sys, os, re, struct, pickle, collections, datetime, csv, bisect
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mhzeit
 import stapel
 
 A = sys.argv[1:]
@@ -28,7 +30,7 @@ t0 = ts(opt('--von')) if opt('--von') else None
 t1 = ts(opt('--bis')) if opt('--bis') else None
 
 cache = data + '.ketten.pkl'
-if os.path.exists(cache) and os.path.getmtime(cache) > os.path.getmtime(data):
+if os.path.exists(cache) and (not os.path.exists(data) or os.path.getmtime(cache) > os.path.getmtime(data)):   # 11.12.: Rohdaten dürfen fehlen
     K = pickle.load(open(cache, 'rb'))
 else:
     K = []   # (zeit, Abbruch, ((modul, funktion_rva), ...) Blatt zuerst)
@@ -38,23 +40,57 @@ else:
     pickle.dump(K, open(cache, 'wb'))
     if stapel.LOST[0]: print(f'Achtung: {stapel.LOST[0]} Proben von perf verloren (Puffer zu klein)')
 K = [k for k in K if (t0 is None or k[0] >= t0) and (t1 is None or k[0] <= t1)]
+# 16.12.: nur Proben aus den Messfenstern nach UI-Aktionen (--aktion lauf.log:name[,name2] [--fenster 2.8])
+FENSTER = None
+if opt('--aktion'):
+    _lf, _an = opt('--aktion').rsplit(':', 1); _an = set(_an.split(','))
+    _W = float(opt('--fenster', 2.8))
+    FENSTER = sorted((float(m[1]), float(m[1]) + _W) for m in (re.search(r' AKTION (\d+\.\d+) (\S+)', z) for z in open(_lf))
+                     if m and m[2] in _an)
+    def im_fenster(t):
+        i = bisect.bisect_right(FENSTER, (t, 1e18)) - 1
+        return i >= 0 and FENSTER[i][0] <= t <= FENSTER[i][1]
+    K = [k for k in K if im_fenster(k[0])]
+    print(f'{len(FENSTER)} Aktionen {sorted(_an)}, {len(K)} Proben in den Fenstern')
 if not K: sys.exit('keine Proben im Zeitfenster')
 N = len(K); dur = K[-1][0] - K[0][0]
+rate0 = N / dur if dur > 0 else 249   # tatsächliche Abtastrate (vor einem Spitzenfilter)
 
 # Bildzahl aus MangoHud (für ms pro Bild), sonst nur Anteile
 nf = None
 if opt('--mh'):
     mc = opt('--mh'); m = re.search(r'(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)', os.path.basename(mc))
-    mb = datetime.datetime(*map(int, m.groups())).timestamp()
-    fe = [mb + float(r[15]) / 1e9 for r in list(csv.reader(open(mc)))[3:] if len(r) > 15]
+    mb = mhzeit.csv_start(mc)   # 16.12.: Erstellungszeit (ns) statt Dateiname (±1 s)
+    rows = [r for r in list(csv.reader(open(mc)))[3:] if len(r) > 15]
+    fe = [mb + float(r[15]) / 1e9 for r in rows]; ft = [float(r[1]) for r in rows]
     nf = bisect.bisect_right(fe, K[-1][0]) - bisect.bisect_left(fe, K[0][0])
-rate = N / dur if dur > 0 else 249
+    if FENSTER: nf = sum(1 for x in fe if im_fenster(x))
+    # 11.12.: nur Proben aus Spitzenbildern (--spitzen MS) bzw. nur aus normalen Bildern (--ohne-spitzen MS)
+    sp = opt('--spitzen') or opt('--ohne-spitzen')
+    if sp:
+        sw = float(sp); innen = opt('--spitzen') is not None
+        def in_spitze(t):
+            i = bisect.bisect_left(fe, t)
+            return i < len(fe) and fe[i] - ft[i] / 1000 <= t and ft[i] > sw
+        K = [k for k in K if in_spitze(k[0]) == innen]
+        if not K: sys.exit('keine Proben in diesen Bildern')
+        lo, hi = bisect.bisect_left(fe, t0 or 0), bisect.bisect_right(fe, t1 or 1e12)
+        sel = [i for i in range(lo, hi) if (ft[i] > sw) == innen and fe[i] >= K[0][0] - 1 and fe[i] - ft[i] / 1000 <= K[-1][0] + 1]
+        if FENSTER: sel = [i for i in sel if im_fenster(fe[i])]
+        nf = len(sel); N = len(K)
+        print(f'{"Spitzen" if innen else "Normale Bilder"} (> {sw:g} ms): {nf} Bilder, {N} Proben, Bildzeit-Summe {sum(ft[i] for i in sel) / 1000:.1f} s')
+rate = rate0 if not (opt('--spitzen') or opt('--ohne-spitzen')) else float(opt('--rate', 249))   # Filter: CPU-Zeit = Proben / Abtastrate
 def ms(n): return f'{n / rate * 1000 / nf:6.2f} ms' if nf else ''
 
 # ---------------- Namen
 IB = 0x140000000
 prim, fn, vmeth, vft_name, callers = pickle.load(open(DUMP + '.idx.pkl', 'rb'))
 img = open(DUMP, 'rb').read()
+_o = struct.unpack_from('<I', img, 0x3c)[0]; _ns = struct.unpack_from('<H', img, _o + 6)[0]; _os = struct.unpack_from('<H', img, _o + 20)[0]
+RD0 = RD1 = 0
+for _i in range(_ns):   # .rdata aus dem Abzug (bis 10.12. fest 0x19bd000..0x235f000 = Build 127390)
+    _s = _o + 24 + _os + 40 * _i
+    if img[_s:_s + 6] == b'.rdata': _vs, _va = struct.unpack_from('<II', img, _s + 8); RD0, RD1 = _va, _va + _vs
 PARTS = collections.defaultdict(list)
 for b, e in fn: PARTS[prim.get(b, b)].append((b, e))
 dm = lambda n: '::'.join(reversed([x for x in n[4:-2].split('@') if x]))
@@ -67,7 +103,7 @@ def refs(f):
             if img[i] in (0x48, 0x4c) and img[i + 1] in (0x8d, 0x8b) and (img[i + 2] & 0xc7) == 5:
                 t = i + 7 + struct.unpack_from('<i', img, i + 3)[0]
                 if t in vft_name: vfts.append(dm(vft_name[t]))
-                elif 0x19bd000 <= t < 0x235f000:
+                elif RD0 <= t < RD1:
                     mm = re.match(rb'[\x20-\x7e]{5,160}\0', img[t:t + 161])
                     if mm: strs.append(mm.group()[:-1].decode())
     _R[f] = (list(dict.fromkeys(strs)), list(dict.fromkeys(vfts))); return _R[f]

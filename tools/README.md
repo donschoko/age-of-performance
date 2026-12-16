@@ -35,7 +35,7 @@ Working folders (created next to the scripts, ignored by git): `messungen/` (rec
 | Script | Purpose |
 |---|---|
 | `stapel.py` | perf.data reader and offline unwinder for Windows x64 code (`.pdata`/`UNWIND_INFO`), used by `baum.py`/`unterbaum.py` |
-| `baum.py <stapel-*.data> [--mh CSV] [--wurzel 0x1008c0]` | Call tree per frame: inclusive/exclusive time per function, with names |
+| `baum.py <stapel-*.data> [--mh CSV] [--wurzel 0x1008c0]` | Call tree per frame: inclusive/exclusive time per function, with names. `--spitzen MS` / `--ohne-spitzen MS`: only spike or only normal frames; `--aktion run.log:name` (2026-12-16): only samples in the windows after UI actions |
 | `unterbaum.py <data> <module> <rva>` | What runs below one function |
 | `auswertung.py <perf.data> <mangohud.csv>` | Spike frames vs. normal frames: which functions run only in spikes |
 | `benennen.py <dump> <result.pkl>` | Names functions via RTTI, assert texts and call references |
@@ -45,6 +45,10 @@ Working folders (created next to the scripts, ignored by git): `messungen/` (rec
 | `aufrufkette.py`, `hook-auswertung.py`, `views-auswertung.py` | Evaluation of the measurement DLL's stack snapshots, counters and view lists |
 | `mh-phasen.py <csv> …` | Frame time statistics per panning phase |
 | `kampf-perf.py`, `teilsysteme.py`, `noesis-profil.py`, `replay-ereignisse.py`, `ui-sonde.py` | Battle replay evaluations (per subsystem, Noesis functions, log events, UI probe) |
+| `ui-aktionen.py <run.log> … [--einzeln] [--fenster 2.8]` | (2026-12-16) Frame times after UI actions: the run log has lines `HH:MM:SS AKTION <epoch> <name>` and names its MangoHud CSV (folder: `AOP_MANGOHUD_DIR`, default `messungen/mangohud`); longest frame and time over the 60 fps budget per action |
+| `mhzeit.py` | Exact start time of a MangoHud CSV (file creation time in ns, fallback: file name), used by `baum.py` and `ui-aktionen.py` |
+| `bildvergleich.py [--box x1,y1,x2,y2] A… -- B…` | Pixel comparison of screenshots of two variants: A–A and B–B (noise) against A–B (used for the spellbook fix) |
+| `start-sampler.py OUT.csv [s]` / `--auswertung OUT.csv` | Game start: CPU time and state per thread, bytes read, every 0.5 s from the start of AOW4.exe |
 
 Scripts that need the memory image look for `../dump/AOW4-mem.bin`, or for the path in the environment variable `AOP_DUMP`.
 

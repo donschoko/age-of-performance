@@ -1,4 +1,4 @@
-/* Age of Performance - fix DLL for Age of Wonders 4 (v2.3.0)
+/* Age of Performance - fix DLL for Age of Wonders 4 (v2.4.0)
  *
  * Three independent fixes plus one experimental option. Each one can be switched off in AgeOfPerformance.ini and has its
  * own safety net: if anything does not match (other game build, unexpected bytes), only that part stays off and the game
@@ -46,7 +46,7 @@
 #include <intrin.h>
 #include "MinHook.h"
 
-#define AOP_VERSION "2.3.0"
+#define AOP_VERSION "2.4.0"
 
 void *g_real[14];                 /* used by fix-stubs.S (proxy exports) */
 static void *g_tramp[2];

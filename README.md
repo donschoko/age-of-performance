@@ -12,7 +12,14 @@ official patch for everyone.
 > The fix DLL modifies the running game process. Use it in single player and at your own risk. No game files are
 > distributed in this repository.
 
-> **New in v2.3.0 (2026-12-16):** optional cheaper outline for floating combat texts, `xaml-fix.py apply --outline`:
+> **New in v2.4.0 (2026-12-16): spellbook fix.** Opening the spellbook (world map and combat) built the spell entries of
+> *every* page of the book, although only two pages are visible: in the late game one frame of **~0.7 s** every time you
+> open it, and ~0.35 s when you close it. `xaml-fix.py apply` now lets each page build its entries only when it is opened
+> or turned: **opening 673 → 267 ms, closing 347 → 154 ms**, and it looks exactly the same
+> ([details](#spellbook-fixed-in-v240)). Just run `python3 xaml-fix.py apply` again with the new script.
+> The DLL only changes its version number.
+>
+> **v2.3.0 (2026-12-16):** optional cheaper outline for floating combat texts, `xaml-fix.py apply --outline`:
 > in a large battle, frames over 80 ms **5.8 → 2.9 per minute** on top of the tooltip fix, 33.8 → 35.4 fps. The outline
 > looks very close to the original, not identical, so it is off by default
 > ([details](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)).
@@ -92,7 +99,7 @@ XInput problem is worse under Proton, but the polling pattern behind it also goe
 | 2 | XInput: all four controller slots are polled every frame | Constant cost in every frame | **Fixed** (DLL) | **1.26 → 0.04 ms/frame** (battle), **1.51 → 0.03 ms/frame** (world map) |
 | 3 | Noesis notifies *every* binding of a view model on *every* property change | Large battles (unit banners) | **Improved** (DLL) | `OnNotifyPropertyChanged` **5.01 → 2.38 ms/frame** in a large battle replay |
 | 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | **Fixed** (XAML, version 2 since 2026-12-11; version 1 broke plain-text tooltips on build 127936) | Large battle replay: frames > 80 ms **16.4 → 6.0 per minute**, > 50 ms 976 → 366, 99th percentile 76.5 → 56.0 ms, 31.4 → 33.8 fps ([data](data/tooltip-fix-battle-build127936-2026-12-11.txt)). Hovering the top bar: frames > 33 ms **66 / 69 → 0 / 0**, time over the 60 fps budget −21 % ([data](data/tooltip-fix-v2-build127936-2026-12-11.txt)). Optional outline (`--outline`, v2.3.0) on top: frames > 80 ms **5.8 → 2.9 per minute**, 33.8 → 35.4 fps ([data](data/outline-battle-build127936-2026-12-16.txt)) |
-| 5 | Hitches when opening screens (city, spellbook, leader …) | 0.5–2.4 s freezes, 6–12 per turn in the late game | **Open** | – |
+| 5 | Hitches when opening screens (city, spellbook, leader …) | 0.5–2.4 s freezes, 6–12 per turn in the late game | **Spellbook fixed** (XAML, v2.4.0), other screens open | Spellbook (late game, world map): longest frame when opening **673 → 267 ms**, when closing **347 → 154 ms** ([data](data/spellbook-fix-build127936-2026-12-16.txt)) |
 | 6 | Battles: CPU-bound frame rate (UI and 3D preparation) | Large battles at ~26 fps with the GPU at 35 % | **Partly improved** by 2–4, rest open | – |
 
 **Combined effect of fixes 2 and 3** (same save, fix 1 already active in both runs):
@@ -372,7 +379,7 @@ runs also with the dropped opacity stop described below, which made no differenc
 A second idea brought nothing measurable and was dropped: a local `PopupOpacity` value on the popup's root grid, to stop
 the inherited fade value from running through the whole text tree (> 80 ms per minute 5.1–5.7, same as the original).
 
-### 5. Hitches when opening screens (open)
+### 5. Hitches when opening screens (spellbook fixed, rest open)
 
 The game logs main-thread stalls of 0.5 s or more itself (`TApplication::ProcessFrame() not called for X seconds`).
 Evaluation of 12 logs (15–22 Nov 2026, **2,018 hitches, 1,850 s in total**):
@@ -389,7 +396,36 @@ Evaluation of 12 logs (15–22 Nov 2026, **2,018 hitches, 1,850 s in total**):
   42,038 calls per session). Hitches with more than 20 of these calls have a median of 1.12 s.
 - Saving: `StoreHexWorld` blocks the main thread for 0.4 s per save (`CreateBlob` already runs on a worker thread).
 
-These hitches have not yet been profiled with call stacks (see [roadmap](#open-questions-and-roadmap)).
+#### Spellbook (fixed in v2.4.0)
+
+**Symptom.** In the late game, opening the spellbook freezes the game for about 0.7 s, every time, and closing it again
+for about 0.35 s. The game's own log only blames `RefreshPages` for ~53 ms of it.
+
+**Cause.** The book shows all of its leaves stacked on top of each other (`Shared/SpellbookScreen.xaml`). Every leaf
+(`Shared/SpellbookPage.xaml`) has a front and a back side with up to six spell entries each, and which side you see is
+only an opacity switch. So opening the book builds the entries of **every page** (~96 in the benchmark save, each a small
+tree of icons, texts and triggers), although only two pages are visible, and closing it tears them all down again. Call
+stacks confirm it: 57 % of the 650 ms are Noesis building these entries, with no single hot spot.
+
+**Fix.** `xaml-fix.py apply` wraps the entry list of each page side in a container that starts collapsed and switches
+itself on, for good, as soon as the game marks that page as open (`IsFrontPageActive` / `IsBackPageActive`, which the
+game already sets) or turns the leaf. Collapsed lists are not built. The same file is used by the combat spellbook.
+
+| Late-game save, 3 + 3 runs, 10 opens each | Original | Fix |
+|---|---|---|
+| Longest frame when opening (median, range) | 673 ms (656–691) | **267 ms** (262–278) |
+| Longest frame when closing | 347 ms (337–362) | **154 ms** (139–158) |
+
+Combat spellbook (same page, siege battle): opening 330 → 188 ms, closing 176 → 79 ms.
+
+It looks the same: in a pixel comparison of five views (open, next page, bookmark jump over four leaves, previous page,
+back to the start; four views of the combat spellbook), original vs. fix differs no more than two original runs differ
+from each other. Page turns and
+bookmark jumps were also checked with the animations slowed down 8x: every turning leaf shows its content.
+Data: [`data/spellbook-fix-build127936-2026-12-16.txt`](data/spellbook-fix-build127936-2026-12-16.txt).
+
+The other screens (city, leader, research …) have not yet been profiled with call stacks (see
+[roadmap](#open-questions-and-roadmap)).
 
 ### 6. Large battles: CPU-bound frame rate (partly open)
 
@@ -466,20 +502,21 @@ v2.2.0 or later. The SHA-256 of `version.dll` is listed in [`bin/SHA256SUMS`](bi
    Keep your other options, e.g. `WINEDLLOVERRIDES="version=n,b" gamemoderun %command%`.
 4. Start the game and load a save. Then open `AgeOfPerformance-status.txt` in the game folder. It should contain:
    ```
-   ... Age of Performance fix DLL v2.3.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
+   ... Age of Performance fix DLL v2.4.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
    ... XInput throttle ACTIVE (disconnected slots are polled only every 1000 ms)
    ... Binding prefilter ACTIVE (Noesis+0x43350)
    ... World map fix ACTIVE for build 1.017.005.127936 (keep-alive on, freeze on, max. 256 armies, eviction on, ...)
    ```
    After 5 minutes a summary follows (two lines), and another one every 5 minutes after that.
-5. Optional, the tooltip fix (needs Python 3), version 2 from this repository or the v2.2.0 or v2.3.0 package. Tested with
-   v1.017.005 (build 127936); version 2 differs from the version tested with v1.17004.127390 only in 11 triggers that never
-   match. The script refuses other builds. If version 1 is applied, `apply` switches it to version 2.
+5. Recommended, the XAML fixes (needs Python 3): the tooltip fix (version 2) and, since v2.4.0, the spellbook fix. Tested
+   with v1.017.005 (build 127936); the tooltip fix version 2 differs from the version tested with v1.17004.127390 only in
+   11 triggers that never match. The script refuses other builds. If version 1 is applied, `apply` switches it to version 2.
    ```
    python3 xaml-fix.py apply
    ```
-   Use `python3 xaml-fix.py status` to check and `python3 xaml-fix.py revert` to undo. If the game is installed elsewhere,
-   add `--game-dir "/path/to/Age of Wonders 4"`.
+   Use `python3 xaml-fix.py status` to check and `python3 xaml-fix.py revert` to undo. `apply --no-spellbook` applies the
+   tooltip fix only (and switches an applied spellbook fix off). If the game is installed elsewhere, add
+   `--game-dir "/path/to/Age of Wonders 4"`.
 6. Optional, a cheaper outline for floating combat texts (since 2026-12-16, halves the remaining battle stutters; the
    outline looks very close to the original but not identical, see
    [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)):
@@ -497,13 +534,13 @@ feedback via an issue is very welcome.
 1. Copy `version.dll` and `AgeOfPerformance.ini` into the game folder next to `AOW4.exe`
    (usually `C:\Program Files (x86)\Steam\steamapps\common\Age of Wonders 4`). No launch options are needed.
 2. Start the game and check `AgeOfPerformance-status.txt` as above.
-3. Optional tooltip fix: `py xaml-fix.py apply` (Python 3 required), or `py xaml-fix.py apply --outline` for the tooltip fix
-   plus the cheaper outline; see the Linux steps.
+3. Recommended XAML fixes (tooltips and spellbook): `py xaml-fix.py apply` (Python 3 required), or
+   `py xaml-fix.py apply --outline` to add the cheaper outline; see the Linux steps.
 
 ### Uninstall
 
 Delete `version.dll`, `AgeOfPerformance.ini` and `AgeOfPerformance-status.txt` from the game folder. On Linux, also remove
-`WINEDLLOVERRIDES="version=n,b"` from the launch options. Revert the tooltip fix (and the outline) with `xaml-fix.py revert`,
+`WINEDLLOVERRIDES="version=n,b"` from the launch options. Revert the XAML fixes (tooltips, spellbook, outline) with `xaml-fix.py revert`,
 or let Steam restore the original files (*Properties* → *Installed files* → *Verify integrity of game files*).
 
 ### Multiplayer
@@ -522,7 +559,8 @@ tested**. To be safe, disable the DLL before playing multiplayer. Either remove 
 - Run `xaml-fix.py status`. It shows the game build and warns if the converted `Tooltips.xaml` is in place on an untested
   build or if version 1 is still applied. If tooltips look wrong after an update, run `xaml-fix.py revert` (or verify the
   game files in Steam). The script refuses to apply the change on untested builds and to change a file whose structure
-  differs from what it expects. The outline (`--outline`) is only applied to the exact known original of `Popup.xaml`.
+  differs from what it expects. The spellbook fix and the outline (`--outline`) are only applied to the exact known
+  original of `SpellbookPage.xaml` and `Popup.xaml`; after an update that changes these files, `apply` leaves them alone.
 
 ## Configuration
 
@@ -567,8 +605,9 @@ Planned or open, roughly in order of priority:
   the text stroke of `xaml-fix.py apply --outline` (since 2026-12-16) removes that cost and keeps an outline, but it is
   optional because the look changes slightly.
 - **Other UI elements with the same pattern**, e.g. other often-created UI parts with many `RelativeSource Self` DataTriggers.
-- **Hitches when opening screens (5)**: profile with call stacks (spellbook `RefreshPages`, city and leader screens).
-  Check whether the first opening is more expensive than later ones (pre-warming would then help).
+- **Hitches when opening screens (5)**: the spellbook is fixed (v2.4.0). Next: the city screen (recruiting and building:
+  130–180 ms per click in the late game), the other top-bar screens (empire tree, arcane forge, diplomacy, heroes) and
+  casting spells; army movement on the world map; game start (59–75 s to the main menu, of it 9–31 s without a frame).
 - **3D preparation in battles**: FX renderer lists (4.3 ms), octree visibility queries, particles.
 - **Battle replays**: hitches after a figure dies (suspected model rebuild, as on the world map), and at the start and end
   of a replay.
@@ -594,7 +633,8 @@ engine-side fixes, ordered by effort:
 | 3 | `TUITacticalBannerVM` and its XAML | Fewer bindings on frequently changing view models (split the view model), or per-property dispatch | 2.6 ms per frame in large battles |
 | 1 | `TStackE::UpdateModelPresence` / `DestroyModel`, `TGCMViewer` | Hide or pool army models instead of destroying them. Do not animate off-screen armies. | Panning spikes of 2 × 110–125 ms, 14–19 per 2 minutes → 5 |
 | 4 | Floating texts (`TUIInWorldPopupVM`, `GC/Popup.xaml`) | Reuse popups; draw the outline without four shadow copies of the text | up to ~5 ms per frame in large battles; without the copies battle frames > 80 ms −55 % on top of fix 4 |
-| 5 | Screen opening (`TUI…ScreenVM`), `RefreshPages`, `Nakama GetUsers`, `StoreHexWorld` | Profile with symbols (we cannot) | 5–10 s of freezes per turn in the late game |
+| 5 | `Shared/SpellbookPage.xaml` | Build the spell entries of a page only when the page is open or turning (all leaves are stacked, so every opening built ~96 entries for 2 visible pages) | Opening the spellbook 673 → 267 ms, closing 347 → 154 ms (late game) |
+| 5 | Screen opening (`TUI…ScreenVM`), `Nakama GetUsers`, `StoreHexWorld` | Profile with symbols (we cannot) | 5–10 s of freezes per turn in the late game |
 
 Details for developers: [`docs/technical-notes.md`](docs/technical-notes.md). The text of the forum bug report:
 [`docs/bug-report.md`](docs/bug-report.md). The benchmark save is available on request. Raw measurement data
@@ -606,7 +646,7 @@ Details for developers: [`docs/technical-notes.md`](docs/technical-notes.md). Th
 bin/            version.dll (fix DLL, release build) and SHA256SUMS
 config/         AgeOfPerformance.ini (settings template)
 src/            Source of the fix DLL (fix.c, proxy stubs, export definitions)
-xaml-fix/       xaml-fix.py (tooltip fix, optional outline; no game files included)
+xaml-fix/       xaml-fix.py (tooltip fix, spellbook fix, optional outline; no game files included)
 docs/           technical-notes.md (for developers), bug-report.md (forum post)
 data/           Selected measurement data (frame time CSVs, evaluation outputs)
 tools/          Analysis tools and the measurement DLL source, as used (German comments)

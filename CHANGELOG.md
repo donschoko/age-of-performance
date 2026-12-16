@@ -3,6 +3,22 @@
 Up to v2.1.0 all versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`). v2.2.0 also
 supports v1.017.005.127936 (`0x6b18160d`).
 
+## v2.4.0 – 2026-12-16
+
+- **Spellbook fix in `xaml-fix.py`, applied by `apply` by default (`--no-spellbook` leaves it out).** The spellbook
+  (`Shared/SpellbookPage.xaml`, world map and combat) stacks all its leaves and built the spell entries of every page
+  side when it opened (~96 entries in the late-game benchmark save, for two visible pages). Each entry list now sits in a
+  collapsed container that switches itself on for good when the game marks the page as open (`IsFrontPageActive` /
+  `IsBackPageActive`) or turns the leaf (`FlipDirection`). Late-game save, 3 + 3 runs with 10 opens each: longest frame
+  when opening **673 → 267 ms**, when closing **347 → 154 ms**; combat spellbook (siege battle) 330 → 188 ms and
+  176 → 79 ms. Pixel comparison of five book views (four in combat) and page turns slowed
+  down 8x: no visible difference. Only the exact known original file is changed; `revert` and `status` include it. Data:
+  `data/spellbook-fix-build127936-2026-12-16.txt`.
+- DLL: version number only (v2.4.0). It behaves exactly like v2.3.0.
+- Analysis without a fix yet: recruiting a unit or queueing a building in the city screen costs one frame of 130–180 ms
+  (plus one of ~80 ms) in the late game: Noesis rebuilds the list entries (~35 ms), the rest is simulation and rendering.
+  Casting a world map spell: ~180 ms. Game start: 59–75 s to the main menu, of which 9–31 s without a single frame.
+
 ## v2.3.0 – 2026-12-16
 
 - **Optional outline for floating combat texts: `xaml-fix.py apply --outline`.** Replaces the four shadow copies of every
