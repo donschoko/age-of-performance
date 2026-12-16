@@ -1,0 +1,42 @@
+Screen hitches in the late game (city screen and top bar menus) - measurements, game build v1.017.005.127936, 2026-12-16
+=========================================================================================================================
+
+Status: measured, cause not yet analysed (no fix yet).
+
+Setup: test system from the README, fix DLL with default settings, tooltip fix version 2 and spellbook fix applied.
+Save: autosave turn 113 of a single-player game (late game). Frame times: MangoHud CSV, aligned to the click times.
+"Longest frame" = longest single frame in the 2.8 s after the click (median over the repetitions; the spread between
+repetitions is only a few ms).
+
+
+1. City screen (city Castlevania, metropolis)
+---------------------------------------------
+    action                                                  longest frame
+    open city screen                                        ~200 ms
+    open recruit list / build list                          141-164 / 84-87 ms
+    recruit: add a unit to the queue (top row)              176 ms   (+1 more frame > 50 ms)
+    recruit: add a unit from the bottom of the list         182 ms
+    recruit: remove it again                                ~173 ms
+    build: add a building (top row / lower row)             130 / 131 ms
+    build: remove it again                                  ~127 ms
+    scroll the lists, hover entries (tooltips)              36-46 ms (unremarkable)
+
+- The position in the list does not matter, so the cost is not the single entry but a rebuild of the screen after the
+  queue changes.
+- Tried: VirtualizationMode="Recycling" on both production lists in CityScreen.xaml. No effect (recruit 176 vs 176 ms,
+  bottom row 182 vs 184 ms, build 132 vs 131 ms). Discarded.
+
+
+2. Top bar menus (open with the icon, close with ESC, 2 times each)
+-------------------------------------------------------------------
+    menu                    open        close
+    Heroes                  ~800 ms      62 ms
+    Arcane forge            ~520 ms     124 ms
+    Armies                  ~505 ms     100 ms
+    Empire (tree)           ~330 ms     ~347 ms
+    Diplomacy               ~310 ms      41 ms
+    Vassals / city list     ~177 ms     ~40 ms
+    Quests / collections    57-68 ms    24-33 ms
+
+Next step: call stacks for Heroes, Arcane forge, Armies and Empire, then look for the same kind of cause as in the
+spellbook (all items of all pages built although only a few are visible).
