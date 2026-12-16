@@ -226,6 +226,39 @@ has `source == sender` and `property == null || property.symbol == notified symb
 shows that the original performs the same comparisons, a reference count getter and an idempotent type registration, and
 returns without effect. Measured: 5.01 → 2.38 ms/frame (inclusive) in the battle replay, 98.7–98.8 % of calls skipped.
 
+### Dispatch cache (v2.3, `BINDING_DISPATCH_CACHE`, experimental, off by default)
+
+With the prefilter, most of the remaining binding cost in battle is the prefilter itself (~1.06 ms per frame): Noesis'
+dispatcher still calls the handler of every subscriber, and the prefilter has to read every `BindingExpression`
+(scattered in memory) to find out that ~99 % have nothing to do.
+
+- Dispatcher: `+0x2db60` is the `Invoke` of the multicast delegate behind `PropertyChanged`. `[delegate+8]` = list object:
+  reference count `[+8]` (interlocked), "invoking" counter `[+0x10]` (16 bit), pending removals `[+0x12]`, entry array
+  `[+0x18]`, count `[+0x20]`. Entries are 32 bytes: `[+0]` stub vftable, `[+8]` target object, `[+0x10]` member function.
+  The original loop calls `[vftable+0x28](entry, sender, args)` for every entry; afterwards, if the invoking counter drops
+  to 0 and removals are pending, it compacts the list (`+0x1d5f0`), and it releases the list when the reference count
+  reaches 0 (`[vftable+0x20]`). A subscriber removed during a dispatch is only emptied (its entry gets another vftable).
+- Binding entries are recognised by the stub vftable `+0x2b0170` and the function `+0x43350`. Every other entry is always
+  called.
+- The hook replaces the loop for lists of 32 or more entries on the UI thread (the thread that loaded the DLL). Per
+  (list, sender, property symbol) it remembers which entries can react: non-binding entries, and binding entries for which
+  the prefilter test says "needed". The cache entry is only reused if the list is unchanged: same count, same entry
+  array, and the same fingerprint over (vftable, target) of all entries, so any subscription change, removal or
+  reallocation makes it fall back to the full check. Symbol 0, the indexer symbol, more than 8 reacting entries, or
+  more than 65,535 entries always go to the original. Reference count, invoking counter, compaction and release follow
+  the original exactly.
+- Test mode `DISPATCH_VERIFY=1`: on every cache hit, all entries that the cache leaves out are checked with the full
+  test; a mismatch would be counted and reported in the status file. Results (build 127936, 2026-12-16): battle replay
+  (15 min) 2,379,997 long dispatches, 94.8 % from the cache, 2,257,183 checked, **0 mismatches**, 613 million handler
+  calls saved; world map pan (5 min) 79,988 long dispatches, 98.5 % from the cache, 78,788 checked, **0 mismatches**.
+- Frame times (battle replay, cache off/on/off/on, [data](../data/dispatch-cache-build127936-2026-12-16.txt)): prefilter
+  calls 628 / 619 million → 10.4 / 10.3 million per 15 min (−98 %), but mean frame time 29.78 / 30.09 → 29.81 / 29.88 ms,
+  fps 33.6 / 33.2 → 33.6 / 33.5, frames > 80 ms per minute 5.4 / 5.5 → 6.2 / 5.9: **no measurable gain**. The fingerprint
+  still walks every entry of every list (~20,000 entries per frame, about as many as the prefilter used to see), so only
+  the indirect call and the scattered read of the `BindingExpression` are saved. The ~1.06 ms per frame attributed to the
+  prefilter in the call stacks of 2026-12-11 does not show up as frame time. A real saving would need a cheap way to know
+  that a list is unchanged (e.g. a version counter in Noesis' add/remove), which only the engine can provide.
+
 ## 4. Floating combat texts and tooltips
 
 - Every floating text is a `UI.GC.Popup` (`Content/Title/UI/GC/Popup.xaml`) with six `ContentControl`s in
@@ -318,6 +351,26 @@ returns without effect. Measured: 5.01 → 2.38 ms/frame (inclusive) in the batt
   thread's system time at ~33 ms per second, with and without frames > 50 ms; user time ~865 ms per second (~87 % busy),
   although 1–2 GB of the game were swapped out.
 
+### Optional outline (2026-12-16, `xaml-fix.py apply --outline`)
+
+- `GC/Popup.xaml`, branch "Outline": four `ItemsControl`s, each with an `ItemsControl.Effect` = `noesis:TintEffect
+  Color="#00004466"` and the text shifted by ±1 px, then the main text in a fifth `ItemsControl`. The game code only looks
+  up `TooltipContainer` (background variant); none of the shadow element names occur in `AOW4.exe`.
+- `--outline`: the four shadow `ItemsControl`s get `Visibility="Collapsed"` (their effects removed), the main text
+  `ItemsControl` gets `noesis:Text.Stroke="#A8000A18" noesis:Text.StrokeThickness="2"` (`TextElement.Stroke`, inherited
+  by the text blocks of the template). Color measured from the original shadow pixels: dark blue, ~60 % opaque. The script
+  only changes the known original (SHA-256 `226f13db…`, same file in builds 127390 and 127936) and checks the result
+  against the known SHA-256 (`1e2dac7a…`).
+- Measured in the same battle replay (tooltip fix version 2 in all runs, 3 + 3 runs, alternating): frames > 80 ms per
+  minute 5.5–6.0 → 2.9–3.0, > 33 ms 3088–3522 → 1901–2163, > 50 ms 347–371 → 187–208, 99th percentile 55.4–56.8 →
+  46.3–47.5 ms, 33.6–34.2 → 35.2–35.7 fps ([data](../data/outline-battle-build127936-2026-12-16.txt)). Screenshots: the
+  stroke outline is visible on every text and close to the original look; fading works; no new Noesis errors in the log.
+- Not effective: a local value `local:Popup.PopupOpacity="1"` on the root grid of the popup. `PopupOpacity` is an
+  inherited property set from `{Binding FadeValue}` on the grid above every floating text
+  (`Shared/WorldElementScreen.xaml`), so every fade step runs through the whole text tree; inside the popup it is only read
+  via `FindAncestor` on the popup itself. Cutting the inheritance below the popup changed nothing measurable (5.1–5.7 per
+  minute vs. 5.5–6.0), with or without the outline.
+
 ## 5. Battle frame breakdown
 
 Large battle replay (siege, `Siege_City_Tier3`, snow), 25.7 fps, main thread 39.0 ms/frame, frame root
@@ -369,6 +422,12 @@ Not yet profiled with call stacks.
 
 ## Other observations
 
+- Frame probe (2026-12-16, local experiment, world map pan with v2.2.0): timestamps around every call of
+  `TApplicationPC::vf19` (`0x1015e0`, once per main-loop iteration), counters for `TGCSimulationManager::vf25`/`vf31`
+  (`0x797b90`/`0x797050`) and the model build (`0xe158b0`). 12,608 iterations against 12,609 MangoHud frames in the same
+  211 s: one iteration per displayed frame, exactly one `vf25` per iteration. All 20 frames > 33 ms (the two > 80 ms: 158
+  and 120 ms) are **one slow iteration** with one simulation step and no model build; the 9 model builds of the pan all
+  fell into normal frames (median 16.6 ms). The remaining world map spikes are neither catch-up steps nor model builds.
 - The game ships its own allocators: `TEHeapDLMalloc`, `TEHeapRPMallocShared` and a statically linked older mimalloc.
 - `OptickCore.dll` is in the game folder, and AOW4.exe contains the string `DX_PROFILING_OPTICK`, but AOW4.exe does not
   import the DLL statically.

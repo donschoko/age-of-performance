@@ -3,6 +3,27 @@
 Up to v2.1.0 all versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`). v2.2.0 also
 supports v1.017.005.127936 (`0x6b18160d`).
 
+## v2.3.0 – 2026-12-16
+
+- **Optional outline for floating combat texts: `xaml-fix.py apply --outline`.** Replaces the four shadow copies of every
+  floating text (`GC/Popup.xaml`, each copy with its own tint effect) by a Noesis text stroke on the main text, in the
+  color of the original shadow. Large battle replay (tooltip fix version 2 in all runs, 3 + 3 runs): frames > 80 ms per
+  minute 5.8 → 2.9, > 33 ms −40 %, 99th percentile 56.3 → 46.8 ms, 33.8 → 35.4 fps. The outline looks very close to the
+  original but not identical, so it is off by default. Only the exact known original file is changed; `apply` without
+  `--outline` switches it off, `revert` restores both files, `status` shows both. Data:
+  `data/outline-battle-build127936-2026-12-16.txt`.
+- **Experimental binding dispatch cache in the DLL (`BINDING_DISPATCH_CACHE`, off by default).** Calls only the
+  subscribers of a long Noesis event list that can react to a property change. Test mode `DISPATCH_VERIFY=1`: 0 mismatches
+  in 2.3 million checked dispatches (battle) and 79,000 (world map). Handler calls −98 %, but no measurable frame time gain
+  (2 + 2 battle runs), so it stays off. Data: `data/dispatch-cache-build127936-2026-12-16.txt`.
+- With the default settings the DLL behaves exactly like v2.2.0 (only the version string and the new, inactive option
+  differ). The binding prefilter now uses one shared test function for both paths.
+- Tested on build 127936: battle replay and world map pan with all fixes, tooltip test of the top bar, gold and map
+  tooltips, combat preview.
+- Findings without a fix (`docs/technical-notes.md`): a frame probe shows that the remaining world map spikes are single
+  slow main-loop iterations (one simulation step, no model build), not catch-up steps; a local `PopupOpacity` value that
+  stops the fade value from running through the popup tree brings nothing.
+
 ## 2026-12-15 (release of v2.2.0, no new code)
 
 - **v2.2.0 released** after a play test: three normal play sessions (about 3 h 45 min) with v2.2.0 and tooltip fix

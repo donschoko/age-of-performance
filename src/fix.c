@@ -1,7 +1,8 @@
-/* Age of Performance - fix DLL for Age of Wonders 4 (v2.2.0)
+/* Age of Performance - fix DLL for Age of Wonders 4 (v2.3.0)
  *
- * Three independent fixes. Each one can be switched off in AgeOfPerformance.ini and has its own safety net: if anything
- * does not match (other game build, unexpected bytes), only that part stays off and the game runs unmodified.
+ * Three independent fixes plus one experimental option. Each one can be switched off in AgeOfPerformance.ini and has its
+ * own safety net: if anything does not match (other game build, unexpected bytes), only that part stays off and the game
+ * runs unmodified.
  *
  *  1. World map fix (KEEPALIVE, FREEZE): when the camera pans away from an army, the game destroys the army's model
  *     (TStackE::UpdateModelPresence -> TStackE::DestroyModel) and rebuilds it from scratch when the army comes back into
@@ -24,6 +25,12 @@
  *     something: symbol 0 ("all properties"), the indexer symbol, or a path entry whose source is the sender and whose
  *     property is either unset or equal to the notified property. In every other case the original runs through the same
  *     comparisons and returns without effect (verified by disassembly), so the UI looks exactly the same.
+ *  4. Binding dispatch cache (BINDING_DISPATCH_CACHE, v2.3, EXPERIMENTAL, off by default): for subscriber lists of 32
+ *     or more entries, Noesis' event dispatcher (Noesis+0x2db60) only calls the entries that can react to the notified
+ *     property, remembered per (event, sender, property) and re-checked whenever the subscriber list changes.
+ *     DISPATCH_VERIFY=1 is a test mode that checks every cached dispatch against the full check and reports mismatches in
+ *     the status file. Tested 2026-12-16: 0 mismatches in 2.3 million checked dispatches, 98 % fewer handler calls, but no
+ *     measurable change in frame time (large battle replay, 2 + 2 runs), so it stays off.
  *
  * Loading: the DLL is a proxy for version.dll (AOW4.exe imports VERSION.dll). Put it next to AOW4.exe. Under Wine/Proton
  * the launch option WINEDLLOVERRIDES="version=n,b" is required. Disable everything: environment variable AOP_DISABLE=1,
@@ -39,7 +46,7 @@
 #include <intrin.h>
 #include "MinHook.h"
 
-#define AOP_VERSION "2.2.0"
+#define AOP_VERSION "2.3.0"
 
 void *g_real[14];                 /* used by fix-stubs.S (proxy exports) */
 static void *g_tramp[2];
@@ -218,22 +225,120 @@ static void (*o_onpc)(char *, char *, const uint32_t *);
 static const volatile uint32_t *g_isym;
 static volatile uint64_t g_vf_calls, g_vf_skip;
 static int g_prefilter = 1;
+/* Would BindingExpression::OnNotifyPropertyChanged(self, sender, sym) do anything? 0 only where the disassembly shows that
+ * the original returns without effect. */
+static int onpc_needed(const char *self, const char *sender, uint32_t sym, uint32_t isym) {
+    if (sym == 0 || isym == 0 || sym == isym) return 1;
+    uint32_t n = *(volatile uint32_t *)(self + 0x58);           /* path entries: count [this+0x58] */
+    const char *e = *(char *const volatile *)(self + 0x50);    /* 0x30 bytes each, starting at [this+0x50] */
+    for (uint32_t i = 0; i < n; i++, e += 0x30) {
+        if (*(char *const *)e != sender) continue;               /* source at +0 */
+        const char *prop = *(const char *const *)(e + 0x10);     /* property at +0x10, its symbol at +8 */
+        if (!prop || *(const uint32_t *)(prop + 8) == sym) return 1;
+    }
+    return 0;
+}
 static void h_onpc(char *self, char *sender, const uint32_t *args) {
     g_vf_calls++;
-    uint32_t sym, isym = *g_isym;
-    if (args && (sym = *args) != 0 && isym != 0 && sym != isym) {
-        uint32_t n = *(volatile uint32_t *)(self + 0x58);           /* path entries: count [this+0x58] */
-        const char *e = *(char *const volatile *)(self + 0x50);    /* 0x30 bytes each, starting at [this+0x50] */
-        for (uint32_t i = 0; i < n; i++, e += 0x30) {
-            if (*(char *const *)e != sender) continue;               /* source at +0 */
-            const char *prop = *(const char *const *)(e + 0x10);     /* property at +0x10, its symbol at +8 */
-            if (!prop || *(const uint32_t *)(prop + 8) == sym) goto call;
-        }
-        g_vf_skip++;
-        return;                                                      /* the original would do nothing here */
-    }
-call:
+    if (args && !onpc_needed(self, sender, *args, *g_isym)) { g_vf_skip++; return; }   /* original would do nothing */
     o_onpc(self, sender, args);
+}
+
+/* ---- 4. Binding dispatch cache (v2.3, BINDING_DISPATCH_CACHE, experimental, off by default) ----
+ * Idea: the prefilter above was estimated (call stacks) to cost ~1 ms per frame in large battles: Noesis' event
+ * dispatcher (Noesis+0x2db60, the Invoke of a multicast delegate) calls the handler of every subscriber, ~262 per unit
+ * banner, and the prefilter has to read every BindingExpression (scattered in memory) to see that 99 % of them have
+ * nothing to do. This hook replaces the dispatcher loop for long subscriber lists: per (event, sender, property symbol) it
+ * remembers which entries can react and calls only those. Everything else of the original is kept (reference count, "invoking" counter, deferred removal).
+ * Delegate entries: 32 bytes, [+0] stub vftable, [+8] target object, [+0x10] member function; the binding stub has the
+ * vftable Noesis+0x2b0170 and the function Noesis+0x43350. Entries of any other kind are always called.
+ * The cache entry is only used for the same sender and an unchanged subscriber list: same count, same array, same
+ * fingerprint over (vftable, target) of every entry (an entry removed during a dispatch gets another vftable). */
+#define N_INVOKE 0x2db60u
+#define N_COMPACT 0x1d5f0u
+#define N_STUBVFT 0x2b0170u
+#define DC_N 8192
+#define DC_K 8
+#define DC_MIN 32
+typedef struct { const char *impl, *sender; uint32_t sym, n; const char *base; uint64_t fp; uint8_t k; uint16_t idx[DC_K]; } dc_t;
+static dc_t g_dc[DC_N];
+static void (*o_inv)(char *, char *, const uint32_t *);
+static void (*g_compact)(char *);
+static uint64_t g_stubvft, g_onpc_abs;
+static int g_dispatch_cache = 0, g_dispatch_verify = 0;
+static DWORD g_dc_tid;
+static volatile uint64_t g_dc_calls, g_dc_hit, g_dc_fill, g_dc_unc, g_dc_saved, g_dv_checks, g_dv_bad;
+static int dc_wanted(const char *e, const char *sender, uint32_t sym, uint32_t isym) {
+    if (*(const uint64_t *)e != g_stubvft || *(const uint64_t *)(e + 0x10) != g_onpc_abs) return 1;
+    const char *be = *(const char *const *)(e + 8);
+    return !be || onpc_needed(be, sender, sym, isym);
+}
+static void h_inv(char *deleg, char *sender, const uint32_t *args) {
+    char *impl = *(char **)(deleg + 8);
+    uint32_t sym, isym = *g_isym, n;
+    if (!impl || !args || (n = *(uint32_t *)(impl + 0x20)) < DC_MIN || n > 0xffff || (sym = *args) == 0 || isym == 0 || sym == isym ||
+        GetCurrentThreadId() != g_dc_tid) { o_inv(deleg, sender, args); return; }
+    g_dc_calls++;
+    const char *base = *(const char **)(impl + 0x18);
+    uint64_t fp = n;
+    for (uint32_t i = 0; i < n; i++) {
+        fp = (fp ^ *(const uint64_t *)(base + 32 * (size_t)i)) * 0x100000001b3ull;
+        fp = (fp ^ *(const uint64_t *)(base + 32 * (size_t)i + 8)) * 0x100000001b3ull;
+    }
+    unsigned h = (unsigned)((((uintptr_t)impl >> 4) ^ (sym * 2654435761u)) * 2246822519u) & (DC_N - 1);
+    dc_t *c = &g_dc[h];
+    uint16_t idx[DC_K]; uint8_t k;
+    if (c->impl == impl && c->sender == sender && c->sym == sym && c->n == n && c->base == base && c->fp == fp) {
+        if (c->k > DC_K) { g_dc_unc++; o_inv(deleg, sender, args); return; }
+        k = c->k; memcpy(idx, c->idx, sizeof idx); g_dc_hit++;
+        if (g_dispatch_verify) {   /* test mode: would the full check call an entry that the cache leaves out? */
+            g_dv_checks++;
+            for (uint32_t i = 0, j = 0; i < n; i++) {
+                if (j < k && idx[j] == i) { j++; continue; }
+                if (dc_wanted(base + 32 * (size_t)i, sender, sym, isym)) g_dv_bad++;
+            }
+        }
+    } else {
+        k = 0;
+        for (uint32_t i = 0; i < n && k <= DC_K; i++)
+            if (dc_wanted(base + 32 * (size_t)i, sender, sym, isym)) { if (k < DC_K) idx[k] = (uint16_t)i; k++; }
+        c->impl = impl; c->sender = sender; c->sym = sym; c->n = n; c->base = base; c->fp = fp; c->k = k;
+        memcpy(c->idx, idx, sizeof idx);
+        g_dc_fill++;
+        if (k > DC_K) { g_dc_unc++; o_inv(deleg, sender, args); return; }
+    }
+    g_dc_saved += n - k;
+    /* same protocol as the original: keep the list alive, mark it as being invoked, call, then deferred cleanup */
+    char *rb = impl;
+    _InterlockedIncrement((volatile long *)(rb + 8));
+    (*(volatile uint16_t *)(rb + 0x10))++;
+    char *rd = *(char **)(deleg + 8);
+    for (uint8_t j = 0; j < k; j++) {
+        char *e = *(char **)(rd + 0x18) + 32 * (size_t)idx[j];
+        (*(void (**)(char *, char *, const uint32_t *))(*(char **)e + 0x28))(e, sender, args);
+    }
+    if (--*(volatile uint16_t *)(rb + 0x10) == 0 && *(volatile uint16_t *)(rb + 0x12) > 0) g_compact(rb);
+    if (_InterlockedDecrement((volatile long *)(rb + 8)) == 0) (*(void (**)(char *))(*(char **)rb + 0x20))(rb);
+}
+static int setup_dispatch_cache(HMODULE h) {
+    static const uint8_t ex_inv[16] = {0x40,0x53,0x48,0x83,0xec,0x40,0x48,0x8b,0x59,0x08,0x48,0x89,0x7c,0x24,0x38,0x4c};
+    static const uint8_t ex_cmp[16] = {0x41,0x54,0x41,0x56,0x41,0x57,0x48,0x83,0xec,0x20,0x4c,0x8b,0x71,0x18,0x4c,0x8b};
+    uint8_t *p = (uint8_t *)h + N_INVOKE;
+    if (memcmp(p, ex_inv, 16) || memcmp((uint8_t *)h + N_COMPACT, ex_cmp, 16)) {
+        status("Binding dispatch cache NOT active: bytes at Noesis+%#x / +%#x do not match", N_INVOKE, N_COMPACT); return 0; }
+    /* the loop of the original must look as expected: count at [impl+0x20], array at [impl+0x18], call [vft+0x28] */
+    static const uint8_t ex_loop[] = {0x48,0x8b,0x4f,0x18,0x4d,0x8b,0xc7,0x48,0x03,0xce,0x49,0x8b,0xd4,0x48,0x8b,0x01,0xff,0x50,0x28};
+    if (memcmp(p + 0x60, ex_loop, sizeof ex_loop) || p[0x30] != 0x8b || p[0x31] != 0x47 || p[0x32] != 0x20) {
+        status("Binding dispatch cache NOT active: dispatcher loop is not as expected"); return 0; }
+    g_compact = (void (*)(char *))((uint8_t *)h + N_COMPACT);
+    g_stubvft = (uint64_t)(uintptr_t)((uint8_t *)h + N_STUBVFT);
+    g_onpc_abs = (uint64_t)(uintptr_t)((uint8_t *)h + N_ONPC);
+    MH_STATUS s = MH_CreateHook(p, (void *)h_inv, (void **)&o_inv);
+    if (s == MH_OK) s = MH_EnableHook(p);
+    if (s != MH_OK) { status("Binding dispatch cache NOT active: %s", MH_StatusToString(s)); return 0; }
+    status("Binding dispatch cache ACTIVE (Noesis+%#x, lists from %d subscribers%s)", N_INVOKE, DC_MIN,
+           g_dispatch_verify ? ", VERIFY mode: every cached dispatch is checked against the full check" : "");
+    return 1;
 }
 static int setup_prefilter(void) {
     HMODULE h = NULL;
@@ -254,6 +359,7 @@ static int setup_prefilter(void) {
     if (s == MH_OK) s = MH_EnableHook(p);
     if (s != MH_OK) { status("Binding prefilter NOT active: %s", MH_StatusToString(s)); return 0; }
     status("Binding prefilter ACTIVE (Noesis+%#x)", N_ONPC);
+    if (g_dispatch_cache) setup_dispatch_cache(h);
     return 1;
 }
 
@@ -347,6 +453,16 @@ static DWORD WINAPI worker(LPVOID unused) {
         status("Summary after %d min: XInput %llu calls, %llu throttled (%.1f %%); prefilter %llu calls, %llu skipped "
                "(%.1f %%); world map %d armies kept", m, (unsigned long long)xc, (unsigned long long)xs,
                xc ? 100.0 * xs / xc : 0.0, (unsigned long long)vc, (unsigned long long)vs, vc ? 100.0 * vs / vc : 0.0, g_kn);
+        if (g_dc_tid && o_inv) {
+            uint64_t dcc = g_dc_calls;
+            status("  dispatch cache: %llu long dispatches, %.1f %% from cache, %llu rebuilt, %llu not cacheable, "
+                   "%llu handler calls saved%s", (unsigned long long)dcc, dcc ? 100.0 * g_dc_hit / dcc : 0.0,
+                   (unsigned long long)g_dc_fill, (unsigned long long)g_dc_unc, (unsigned long long)g_dc_saved, "");
+            if (g_dispatch_verify)
+                status("  dispatch cache VERIFY: %llu cached dispatches checked, %llu entries that the full check would have "
+                       "called were left out%s", (unsigned long long)g_dv_checks, (unsigned long long)g_dv_bad,
+                       g_dv_bad ? " (MISMATCH)" : " (no mismatch)");
+        }
         if (wk) status("  world map details: %llu times kept, %llu came back into view, %llu re-checks while kept, "
                        "%llu evicted (table full), %llu stale entries dropped, %llu dropped by DestroyModel, "
                        "%llu times full without eviction%s", (unsigned long long)g_n_kept, (unsigned long long)g_n_back,
@@ -392,6 +508,9 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID res) {
     g_xithrottle = ov("XINPUT_THROTTLE", 1) != 0;
     g_xi_pause_ms = ov("XINPUT_PAUSE_MS", 1000); if (g_xi_pause_ms < 0) g_xi_pause_ms = 0;
     g_prefilter = ov("BINDING_PREFILTER", 1) != 0;
+    g_dispatch_cache = ov("BINDING_DISPATCH_CACHE", 0) != 0;   /* experimental, see 4. */
+    g_dispatch_verify = ov("DISPATCH_VERIFY", 0) != 0;
+    g_dc_tid = GetCurrentThreadId();   /* DllMain runs on the game's main thread, which also runs the UI */
     g_st = open_here(L"AgeOfPerformance-status.txt", L"w");
     status("Age of Performance fix DLL v" AOP_VERSION " loaded (world map fix %s, XInput throttle %s, binding prefilter %s)",
            g_keepalive ? "on" : "OFF", g_xithrottle ? "on" : "OFF", g_prefilter ? "on" : "OFF");

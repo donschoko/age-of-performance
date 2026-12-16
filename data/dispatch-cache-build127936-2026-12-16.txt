@@ -1,0 +1,34 @@
+Experimental binding dispatch cache (BINDING_DISPATCH_CACHE, fix DLL v2.3.0), game build 1.017.005.127936, 2026-12-16
+Setup as in tooltip-fix-battle-build127936-2026-12-11.txt: benchmark save (turn 113), fresh game start per run, no mods,
+tooltip fix version 2 and original Popup.xaml in all runs, MangoHud frame times, 60 fps limit (never reached). Battle: the
+final siege, resolved automatically, then the whole replay recorded (~720-730 s). Phase per run: replay start + 5 s to
+replay end - 1 s. DLL: v2.3.0 working state (same dispatch code as the release; only the default of the switch differs).
+
+1) Test mode DISPATCH_VERIFY=1 (every cached dispatch is checked against the full check; slower than the cache itself)
+   battle replay, status after 15 min:
+     dispatch cache: 2379997 long dispatches, 94.8 % from cache, 117281 rebuilt, 7987 not cacheable, 613284781 handler calls saved
+     dispatch cache VERIFY: 2257183 cached dispatches checked, 0 entries that the full check would have called were left out (no mismatch)
+   world map, 3 rounds of automated panning (15 s per direction), status after 5 min:
+     dispatch cache: 79988 long dispatches, 98.5 % from cache, 1175 rebuilt, 597 not cacheable, 2892298 handler calls saved
+     dispatch cache VERIFY: 78788 cached dispatches checked, 0 entries that the full check would have called were left out (no mismatch)
+
+2) Frame times, cache off/on/off/on (BINDING_DISPATCH_CACHE=0/1 in AgeOfPerformance.ini), no profiler:
+   run 1 off  24344 frames  mean 29.78  median 28.4  p95 39.5  p99 56.5  >33 3586  >50 388  max 269  over16,7 26360 ms/min  CPU 39.4 %
+   run 2 on   24159 frames  mean 29.81  median 28.3  p95 39.5  p99 57.3  >33 3669  >50 379  max 272  over16,7 26385 ms/min  CPU 39.9 %
+   run 3 off  24096 frames  mean 30.09  median 28.6  p95 39.9  p99 56.9  >33 3852  >50 383  max 281  over16,7 26699 ms/min  CPU 39.4 %
+   run 4 on   24093 frames  mean 29.88  median 28.5  p95 39.6  p99 56.8  >33 3631  >50 384  max 282  over16,7 26477 ms/min  CPU 39.8 %
+
+              fps    frames >80 ms   >80 ms per minute   time spent in frames >50 ms
+   run 1 off  33.6    65              5.4                3.8 %
+   run 2 on   33.6    74              6.2                3.8 %
+   run 3 off  33.2    67              5.5                3.8 %
+   run 4 on   33.5    71              5.9                3.8 %
+
+   Binding prefilter calls in 15 min: off 628,419,467 / 618,751,618, on 10,368,621 / 10,323,865 (-98 %).
+   Dispatch cache (on): 2,385,676 / 2,372,804 long dispatches, 99.2 / 88.7 % from the cache.
+
+Result: no measurable change in frame time (mean 29.94 -> 29.85 ms, within the run-to-run spread of ~0.3 ms; spikes
+unchanged). The cache still has to walk every subscriber list once per dispatch to check that it is unchanged
+(fingerprint over the entries), so it saves only the indirect call and the scattered read of each BindingExpression, not
+the walk itself. The earlier estimate of ~1 ms per frame for the prefilter (perf call stacks, 2026-12-11) was not
+confirmed by frame times. The cache therefore stays OFF by default (experimental switch).

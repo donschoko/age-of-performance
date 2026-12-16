@@ -12,9 +12,15 @@ official patch for everyone.
 > The fix DLL modifies the running game process. Use it in single player and at your own risk. No game files are
 > distributed in this repository.
 
-> **Game update v1.017.005 (build 127936, 2026-12-08):** supported by **v2.2.0**, which also fixes the full table of kept
+> **New in v2.3.0 (2026-12-16):** optional cheaper outline for floating combat texts, `xaml-fix.py apply --outline`:
+> in a large battle, frames over 80 ms **5.8 → 2.9 per minute** on top of the tooltip fix, 33.8 → 35.4 fps. The outline
+> looks very close to the original, not identical, so it is off by default
+> ([details](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)).
+> The DLL behaves like v2.2.0 with default settings; it adds one experimental, inactive option.
+>
+> **Game update v1.017.005 (build 127936, 2026-12-08):** supported since **v2.2.0**, which also fixes the full table of kept
 > armies in long sessions (eviction). The [v2.2.0 release](https://github.com/donschoko/age-of-performance/releases/tag/v2.2.0)
-> is out since 2026-12-15, after automated tests and about 3 h 45 min of normal play without problems.
+> came out on 2026-12-15, after automated tests and about 3 h 45 min of normal play without problems.
 > v2.1.0 switches the world map fix off on this build, the other two fixes keep working.
 > **Tooltip fix (4): use the new version 2 of `xaml-fix.py`** (2026-12-11). Version 1 (in the v2.1.0 package) breaks
 > plain-text tooltips on this build; version 2 fixes that and is measured: hovering tooltips, frames over 33 ms 66–69 → 0;
@@ -85,7 +91,7 @@ XInput problem is worse under Proton, but the polling pattern behind it also goe
 | 1 | Army models are destroyed and rebuilt while panning | World map stutter: 2 frames of 110–125 ms each, every few seconds of panning | **Fixed** (DLL), see [Known limitations](#known-limitations) | Frames > 80 ms per 2-minute automated pan: **14–19 → 5**; > 50 ms: 16–22 → 9; > 33 ms: 60–83 → 41; median frame time unchanged (17.5–18.4 → 18.3 ms). Build 127936 (v2.2.0, 3-minute pan): > 50 ms **9 → 0**, longest frame 76–81 → 49 ms |
 | 2 | XInput: all four controller slots are polled every frame | Constant cost in every frame | **Fixed** (DLL) | **1.26 → 0.04 ms/frame** (battle), **1.51 → 0.03 ms/frame** (world map) |
 | 3 | Noesis notifies *every* binding of a view model on *every* property change | Large battles (unit banners) | **Improved** (DLL) | `OnNotifyPropertyChanged` **5.01 → 2.38 ms/frame** in a large battle replay |
-| 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | **Fixed** (XAML, version 2 since 2026-12-11; version 1 broke plain-text tooltips on build 127936) | Large battle replay: frames > 80 ms **16.4 → 6.0 per minute**, > 50 ms 976 → 366, 99th percentile 76.5 → 56.0 ms, 31.4 → 33.8 fps ([data](data/tooltip-fix-battle-build127936-2026-12-11.txt)). Hovering the top bar: frames > 33 ms **66 / 69 → 0 / 0**, time over the 60 fps budget −21 % ([data](data/tooltip-fix-v2-build127936-2026-12-11.txt)) |
+| 4 | Tooltip style selects its template with 145 bound DataTriggers (870 bindings per floating combat text) | Large battles (damage numbers), tooltips | **Fixed** (XAML, version 2 since 2026-12-11; version 1 broke plain-text tooltips on build 127936) | Large battle replay: frames > 80 ms **16.4 → 6.0 per minute**, > 50 ms 976 → 366, 99th percentile 76.5 → 56.0 ms, 31.4 → 33.8 fps ([data](data/tooltip-fix-battle-build127936-2026-12-11.txt)). Hovering the top bar: frames > 33 ms **66 / 69 → 0 / 0**, time over the 60 fps budget −21 % ([data](data/tooltip-fix-v2-build127936-2026-12-11.txt)). Optional outline (`--outline`, v2.3.0) on top: frames > 80 ms **5.8 → 2.9 per minute**, 33.8 → 35.4 fps ([data](data/outline-battle-build127936-2026-12-16.txt)) |
 | 5 | Hitches when opening screens (city, spellbook, leader …) | 0.5–2.4 s freezes, 6–12 per turn in the late game | **Open** | – |
 | 6 | Battles: CPU-bound frame rate (UI and 3D preparation) | Large battles at ~26 fps with the GPU at 35 % | **Partly improved** by 2–4, rest open | – |
 
@@ -148,13 +154,18 @@ Proton inside the prefix `steamapps/compatdata/1669000/pfx/drive_c/users/steamus
 - **Multiplayer** has not been tested (see [Multiplayer](#multiplayer)).
 - **Game updates.** With a new game build the world map fix switches itself off until a new release supports that build.
   The XInput throttle and the binding prefilter only depend on `Noesis.dll` and keep working as long as that file is
-  unchanged (see [After a game update](#after-a-game-update)). **Current state (2026-12-11):** v2.2.0 supports builds
+  unchanged (see [After a game update](#after-a-game-update)). **Current state (2026-12-16):** v2.2.0 and v2.3.0 support builds
   127390 and 127936 (v1.017.005, AOW4.exe timestamp `0x6b18160d`). The world map code of 127936 is instruction-for-instruction
   the same as in 127390, only the addresses moved (see [technical notes](docs/technical-notes.md#build-127936-what-moved)).
 - **Tooltip fix (4):** version 1 (all 145 triggers) breaks plain-text tooltips on build 127936. Version 2 (2026-12-11)
   leaves the 11 triggers alone that caused this; it passed the automated top-bar test (0 of 16 broken) and the combat
   preview and a large automated battle (see [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)),
   and three play sessions (about 3 h 45 min) without broken tooltips.
+- **Optional outline (`--outline`, v2.3.0):** measured in automated battles and checked on screenshots; not yet tested in
+  normal play. It changes the look slightly, so it is off by default.
+- **World map: remaining spikes.** With the fix, a few single frames of 100–170 ms remain while panning (about one per
+  1.5 minutes in the automated pan). A frame probe shows that each is one slow main-loop iteration without a model build;
+  the cause is open.
 
 ## Problem areas in detail
 
@@ -268,6 +279,14 @@ original function runs first (source object and property symbol of each path ent
 could have an effect. The disassembly confirms that in all skipped cases the original returns without doing anything, so
 the UI looks identical. Result: **5.01 → 2.38 ms/frame** in a large battle replay. The unit banners look unchanged.
 
+**Experiment: dispatch cache (v2.3, off by default).** With the prefilter, Noesis' dispatcher still calls the handler of
+every subscriber. `BINDING_DISPATCH_CACHE=1` replaces the dispatcher loop for long subscriber lists: it remembers which
+subscribers can react to a property and calls only those, as long as the list is unchanged. A test mode compared every
+cached dispatch with the full check: **0 mismatches** in 2.3 million dispatches (battle) and 79,000 (world map); handler
+calls in battle −98 %. But the frame time did not change measurably (2 + 2 runs of the battle replay, mean 29.94 → 29.85
+ms, within the spread between runs), because the cache still has to walk each list to see that it is unchanged
+([data](data/dispatch-cache-build127936-2026-12-16.txt)). So it stays off; the switch is there for testing on other CPUs.
+
 **Suggested engine fix.** Split the banner view model into smaller view models (position/scale vs. content), so that
 frequently changing properties have only a few bindings attached. Alternatively, batch position updates, or use a Noesis
 version or setting that dispatches property changes per property.
@@ -335,8 +354,23 @@ original file and 1.49 ms with version 2; the main thread needs 34.0 instead of 
 template selector, and remove the 11 triggers for types that do not exist in `UI.Game.TooltipType`. Pool and reuse floating texts instead of destroying them. Draw the outline without four
 shadow copies of the whole text: in the same battle (test only, version 2 applied), collapsing the copies halved the
 remaining spikes again (frames > 80 ms per minute 5.6–6.1 → 2.6, one run), but the texts lose their outline; putting the
-four copies under one shared effect brought nothing, because the cost is the extra elements, not the effect passes. A
-text stroke on the main text might keep the look at a fraction of the cost (not tested).
+four copies under one shared effect brought nothing, because the cost is the extra elements, not the effect passes.
+
+**Optional outline (2026-12-16): `xaml-fix.py apply --outline`.** Hides the four shadow copies in `GC/Popup.xaml` and draws
+the outline as a Noesis text stroke on the main text instead (`noesis:Text.Stroke="#A8000A18"`, thickness 2; color taken
+from the original shadow: dark blue, ~60 % opaque). The outline stays and looks very close to the original, a little more
+even; fading out works as before. Off by default because it changes the look slightly. Same battle replay, tooltip fix
+version 2 in all runs, alternating order; one run of each kind with screenshots for the visual check, two of the outline
+runs also with the dropped opacity stop described below, which made no difference
+([data](data/outline-battle-build127936-2026-12-16.txt)):
+
+| Popup.xaml | fps | Frames > 33 ms | > 50 ms | > 80 ms per minute | 99th percentile |
+|---|---|---|---|---|---|
+| Original (3 runs) | 33.6–34.2 | 3088–3522 | 347–371 | 5.5–6.0 | 55.4–56.8 ms |
+| **Outline** (3 runs) | **35.2–35.7** | **1901–2163** | **187–208** | **2.9–3.0** | **46.3–47.5 ms** |
+
+A second idea brought nothing measurable and was dropped: a local `PopupOpacity` value on the popup's root grid, to stop
+the inherited fade value from running through the whole text tree (> 80 ms per minute 5.1–5.7, same as the original).
 
 ### 5. Hitches when opening screens (open)
 
@@ -432,13 +466,13 @@ v2.2.0 or later. The SHA-256 of `version.dll` is listed in [`bin/SHA256SUMS`](bi
    Keep your other options, e.g. `WINEDLLOVERRIDES="version=n,b" gamemoderun %command%`.
 4. Start the game and load a save. Then open `AgeOfPerformance-status.txt` in the game folder. It should contain:
    ```
-   ... Age of Performance fix DLL v2.2.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
+   ... Age of Performance fix DLL v2.3.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
    ... XInput throttle ACTIVE (disconnected slots are polled only every 1000 ms)
    ... Binding prefilter ACTIVE (Noesis+0x43350)
    ... World map fix ACTIVE for build 1.017.005.127936 (keep-alive on, freeze on, max. 256 armies, eviction on, ...)
    ```
    After 5 minutes a summary follows (two lines), and another one every 5 minutes after that.
-5. Optional, the tooltip fix (needs Python 3), version 2 from this repository or the v2.2.0 package. Tested with
+5. Optional, the tooltip fix (needs Python 3), version 2 from this repository or the v2.2.0 or v2.3.0 package. Tested with
    v1.017.005 (build 127936); version 2 differs from the version tested with v1.17004.127390 only in 11 triggers that never
    match. The script refuses other builds. If version 1 is applied, `apply` switches it to version 2.
    ```
@@ -446,6 +480,13 @@ v2.2.0 or later. The SHA-256 of `version.dll` is listed in [`bin/SHA256SUMS`](bi
    ```
    Use `python3 xaml-fix.py status` to check and `python3 xaml-fix.py revert` to undo. If the game is installed elsewhere,
    add `--game-dir "/path/to/Age of Wonders 4"`.
+6. Optional, a cheaper outline for floating combat texts (since 2026-12-16, halves the remaining battle stutters; the
+   outline looks very close to the original but not identical, see
+   [4](#4-floating-combat-texts-and-tooltips-870-bindings-per-text-created-and-destroyed-instead-of-reused)):
+   ```
+   python3 xaml-fix.py apply --outline
+   ```
+   `apply` without `--outline` switches it off again, `revert` restores both original files.
 
 ### Windows
 
@@ -456,13 +497,14 @@ feedback via an issue is very welcome.
 1. Copy `version.dll` and `AgeOfPerformance.ini` into the game folder next to `AOW4.exe`
    (usually `C:\Program Files (x86)\Steam\steamapps\common\Age of Wonders 4`). No launch options are needed.
 2. Start the game and check `AgeOfPerformance-status.txt` as above.
-3. Optional tooltip fix: `py xaml-fix.py apply` (Python 3 required), see the Linux steps.
+3. Optional tooltip fix: `py xaml-fix.py apply` (Python 3 required), or `py xaml-fix.py apply --outline` for the tooltip fix
+   plus the cheaper outline; see the Linux steps.
 
 ### Uninstall
 
 Delete `version.dll`, `AgeOfPerformance.ini` and `AgeOfPerformance-status.txt` from the game folder. On Linux, also remove
-`WINEDLLOVERRIDES="version=n,b"` from the launch options. Revert the tooltip fix with `xaml-fix.py revert`, or let Steam
-restore the original file (*Properties* → *Installed files* → *Verify integrity of game files*).
+`WINEDLLOVERRIDES="version=n,b"` from the launch options. Revert the tooltip fix (and the outline) with `xaml-fix.py revert`,
+or let Steam restore the original files (*Properties* → *Installed files* → *Verify integrity of game files*).
 
 ### Multiplayer
 
@@ -480,7 +522,7 @@ tested**. To be safe, disable the DLL before playing multiplayer. Either remove 
 - Run `xaml-fix.py status`. It shows the game build and warns if the converted `Tooltips.xaml` is in place on an untested
   build or if version 1 is still applied. If tooltips look wrong after an update, run `xaml-fix.py revert` (or verify the
   game files in Steam). The script refuses to apply the change on untested builds and to change a file whose structure
-  differs from what it expects.
+  differs from what it expects. The outline (`--outline`) is only applied to the exact known original of `Popup.xaml`.
 
 ## Configuration
 
@@ -496,6 +538,8 @@ tested**. To be safe, disable the DLL before playing multiplayer. Either remove 
 | `XINPUT_THROTTLE` | `1` | Poll disconnected controller slots only every `XINPUT_PAUSE_MS` (`0` = off) |
 | `XINPUT_PAUSE_MS` | `1000` | Pause in milliseconds for disconnected slots |
 | `BINDING_PREFILTER` | `1` | Skip binding notifications that cannot have an effect (`0` = off) |
+| `BINDING_DISPATCH_CACHE` | `0` | Experimental (v2.3): for long subscriber lists, call only the bindings that can react (`1` = on; needs `BINDING_PREFILTER=1`). No errors in tests, but no measurable gain, see [3](#3-ui-every-binding-of-a-view-model-is-notified-on-every-property-change) |
+| `DISPATCH_VERIFY` | `0` | Test mode for the option above: check every cached dispatch against the full check and report mismatches in the status file (slower) |
 
 Environment variable `AOP_DISABLE=1` disables the whole DLL.
 
@@ -520,8 +564,8 @@ Planned or open, roughly in order of priority:
   80-minute play session it reached 250 after 75 minutes (see [Known limitations](#known-limitations)).
 - **Floating texts: reuse instead of rebuild.** Pool the popups or make their teardown cheaper (~18 ms per removed text,
   ~3 per second). The outline (four shadow copies per text) costs about half of the remaining battle spikes with version 2;
-  removing it changes the look, so it is not part of the fix. To test: a cheaper outline, e.g. a text stroke on the main
-  text instead of the copies.
+  the text stroke of `xaml-fix.py apply --outline` (since 2026-12-16) removes that cost and keeps an outline, but it is
+  optional because the look changes slightly.
 - **Other UI elements with the same pattern**, e.g. other often-created UI parts with many `RelativeSource Self` DataTriggers.
 - **Hitches when opening screens (5)**: profile with call stacks (spellbook `RefreshPages`, city and leader screens).
   Check whether the first opening is more expensive than later ones (pre-warming would then help).
@@ -562,7 +606,7 @@ Details for developers: [`docs/technical-notes.md`](docs/technical-notes.md). Th
 bin/            version.dll (fix DLL, release build) and SHA256SUMS
 config/         AgeOfPerformance.ini (settings template)
 src/            Source of the fix DLL (fix.c, proxy stubs, export definitions)
-xaml-fix/       xaml-fix.py (tooltip fix, no game files included)
+xaml-fix/       xaml-fix.py (tooltip fix, optional outline; no game files included)
 docs/           technical-notes.md (for developers), bug-report.md (forum post)
 data/           Selected measurement data (frame time CSVs, evaluation outputs)
 tools/          Analysis tools and the measurement DLL source, as used (German comments)
