@@ -1,0 +1,92 @@
+Combat hitches when figures die or are summoned - analysis, game build v1.017.005.127936, 2026-12-16
+====================================================================================================
+
+Status: cause located, NOT fixed. No game setting changes it, and there is no low-risk runtime patch. Documented for
+the developers.
+
+Setup: test system from the README (Ryzen 7 7435HS without boost, RTX 4060 Laptop, Proton-CachyOS with ntsync), fix DLL
+and tooltip fix version 2 active in all runs. Save: quick save of a second single-player game at turn 52 (mod playset
+"AI tries to win"). An enemy stack stands next to the leader. A world map spell is cast on it, then the battle starts
+(manual battle, then the auto-battle switch inside the battle). Every run starts the game fresh and loads the same save.
+Frame times: MangoHud CSV.
+
+
+1. Symptom
+----------
+- The battle takes ~105 s. It contains 29-36 frames over 100 ms, which add up to 10.6-12.2 s of standstill, with 7-9
+  frames of 500-970 ms. Between the hitches the game runs at a steady 60 fps.
+- The player notices it most when the elementalist's fire spell hits several enemies (several figures die), when the
+  player ends the turn, and when the enemy support unit summons a crocodile.
+- The big hitches start ~0.75 s after the game logs "Killing figure in slot ... DefenderSlot" (TKillAct). They come
+  in pairs: one frame of ~700-900 ms, then one of 350-450 ms. Around them the game logs "FXSequencer Fail safe
+  triggered", "Could not find a valid FX sequencer for a spell", "Safety net triggered in WaitAct" and
+  "TApplication ProcessFrame() not called for 0.86 s".
+- In the long frames the GPU is idle (0-17 % vs 56 % on average in the battle). VRAM is 3.7 of 8 GB. There are no
+  disk reads and the major page faults do not change, so it is not streaming or memory pressure.
+
+
+2. What the main thread does in a long frame
+--------------------------------------------
+- perf (main thread, user mode): a spike frame has ~183 ms CPU in a ~357 ms frame. The CPU time is spread out
+  (simulation, frontend, render, Noesis, player manager), with no single hot spot. The rest is waiting.
+- A 10 ms sampler of /proc/<pid>/task/<tid>/syscall shows that in long frames the main thread waits 45 % of the time in
+  ioctl(NTSYNC_IOC_WAIT_ANY).
+- strace on all threads during one battle: the main thread's long waits are single waits on ONE event object, with an
+  INFINITE timeout. The result is always 0 (signalled), never a timeout:
+
+    wait start    duration   woken by (NTSYNC_IOC_EVENT_SET on the same object)
+    +0.0 s         331 ms    TaskThread(9)
+    +10.9 s        563 ms    TaskThread(0)
+    +20.4 s        685 ms    TaskThread(6)
+    +26.6 s        293 ms    TaskThread(0)
+    +26.9 s        351 ms    TaskThread(0)
+    +45.1 s        312 ms    TaskThread(1)
+    +48.9 s        326 ms    TaskThread(10)
+    (plus 4 shorter waits of 105-154 ms)
+
+- The worker that sets the event takes its job (WAIT_ANY returns 0) and then makes NO system call at all until it sets
+  the event 0.3-0.7 s later. So this is one long job on one core. The main thread blocks on it, and the other 11 workers
+  are idle (they poll every 10 ms with a timeout).
+
+
+3. What the long job is (perf on the 12 TaskThreads, 99 Hz, frames > 250 ms vs. normal frames)
+--------------------------------------------------------------------------------------------
+Almost all worker CPU time in spike frames is in the animation system (GC/Source/Animation), mostly in functions that
+are nearly idle in normal frames:
+
+    function (RVA, build 127936)                          spike frames      normal frames   factor
+    TGCALookAtControllerE vf30           (0x908e30)         62 ms/frame      0.05 ms        ~1200x
+    TGCAStateControllerE vf30            (0x9093b0)         78               0.09           ~870x
+    TGCAFollow/BindPoseControllerE vf30  (0x8cd6d0)         91               0.18           ~500x
+    TGCAInstanceLayerE/SubLayerE vf30    (0x8cd3a0)         93               0.23           ~400x
+    TGCAFeatherControllerE vf30          (0x908c50)         52               0.14           ~370x
+    TGCASync/LODControllerE vf30         (0x8cd570)         93               0.25           ~370x
+    TGCRetrieveFlowsIterator (flow search, 0x8908e0/0x8bc180) 24-32          0.08-0.09      ~300x
+    GCAnimationManager.cpp               (0x8c2340)        110               0.57           ~190x
+    TGCARigidBodyControllerE vf32 (ragdoll, 0x90d200)      147               1.41           ~100x
+    EObject.cpp (object creation, 0x52b7d0)                 21               0.09           ~230x
+
+(ms per spike frame, summed over all workers. vfNN = virtual function slot NN of that class.)
+
+Reading: when a figure dies (or one is summoned), the animation instances of the figure (controller trees, layers, flow
+lookup, ragdoll) are built or rebuilt. This happens inside ONE job, and the main thread waits for it synchronously.
+The "Could not find feather with name" message comes from TGCAFeatherControllerE (vf36) and fits this reading.
+
+
+4. Things tried
+---------------
+- GraphicsOptions.AnimationQuality 0 vs 2 (PlatformSettings0.cfg, alternating, 2 runs each): standstill
+  10.6 / 12.2 s vs 10.7 / 11.2 s, frames > 500 ms 8 / 9 vs 8 / 7. No effect.
+
+
+5. Suggestions for the developers
+---------------------------------
+- Split the per-figure animation setup (controller init, vf30) into several jobs, or spread it over a few frames.
+- Or do not wait for it synchronously on the main thread: let the dying or summoned figure keep its old pose for a
+  frame or two.
+- Cache the flow lookup (TGCRetrieveFlowsIterator) per model template instead of searching it per instance.
+
+
+Tools (tools/): stapel-arbeiter.sh (perf on the TaskThreads only), perf-auswertung/warte-sampler.py (10 ms sampler of
+main thread state, syscall and ntsync wait arguments), perf-auswertung/baum.py --spitzen/--ohne-spitzen (call trees for
+spike and normal frames), perf-auswertung/kampf-fenster.py (frame time statistics of the battle window).

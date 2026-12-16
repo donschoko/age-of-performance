@@ -21,7 +21,8 @@ SCHW = float(opt('--schwelle', 1.5)); TIEFE = int(opt('--tiefe', 40)); TOP = int
 D = os.path.dirname(os.path.abspath(data))
 stamp = re.search(r'(\d{8}-\d{6})', os.path.basename(data))[1]
 maps = f'{D}/maps-{stamp}.txt'
-DUMP = os.environ.get('AOP_DUMP') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dump', 'AOW4-mem.bin')   # Speicherabzug aus speicher-dump.py
+DUMP = os.path.expanduser('~/Mods/aow4-lags/dump/' + ('AOW4-mem-20261210-225438.bin' if stamp >= '20261210-2254'
+                                                  else 'AOW4-mem-20261123-102838.bin'))   # Build 127936 ab 10.12.
 mods = stapel.Module(maps, extra={'AOW4.exe': DUMP})
 day = datetime.datetime.strptime(stamp[:8], '%Y%m%d')
 def ts(h):
@@ -53,6 +54,7 @@ if opt('--aktion'):
     K = [k for k in K if im_fenster(k[0])]
     print(f'{len(FENSTER)} Aktionen {sorted(_an)}, {len(K)} Proben in den Fenstern')
 if not K: sys.exit('keine Proben im Zeitfenster')
+K_ALLE = K   # 16.12.: für --luecken (vor dem Spitzenfilter)
 N = len(K); dur = K[-1][0] - K[0][0]
 rate0 = N / dur if dur > 0 else 249   # tatsächliche Abtastrate (vor einem Spitzenfilter)
 
@@ -137,6 +139,24 @@ def name(key):
         if lab and m.lower() == 'noesis.dll': lab = short_noesis(lab)
         out = f'{m}+{f:#x}' + (f'  {lab}' if lab else '')
     _N[key] = out; return out
+
+# 16.12.: --luecken MS: Wartezeiten des Hauptthreads (Lücken zwischen zwei on-CPU-Proben > MS) mit dem Stapel der letzten
+# Probe davor (= Stelle, an der er sich schlafen legt). Proben sind cpu-clock:u, d. h. nur wenn der Thread läuft.
+if opt('--luecken'):
+    LM = float(opt('--luecken')) / 1000; tief = int(opt('--ltiefe', 14))
+    lu = [(K_ALLE[i + 1][0] - K_ALLE[i][0], K_ALLE[i]) for i in range(len(K_ALLE) - 1) if K_ALLE[i + 1][0] - K_ALLE[i][0] > LM]
+    print(f'{len(lu)} Lücken > {LM * 1000:g} ms, zusammen {sum(x[0] for x in lu):.1f} s (Zeitraum {K_ALLE[-1][0] - K_ALLE[0][0]:.0f} s)')
+    agg = collections.defaultdict(lambda: [0, 0.0])
+    for d, k in sorted(lu, key=lambda x: -x[0])[:int(opt('--lzeigen', 6))]:
+        print(f'--- {datetime.datetime.fromtimestamp(k[0]).strftime("%H:%M:%S.%f")[:-3]}  {d * 1000:.0f} ms, Stapel davor:')
+        for x in k[2][:tief]: print('      ' + name(x)[:150])
+    for d, k in lu:
+        key = tuple(x for x in k[2] if x[0].lower() == 'aow4.exe')[:3]
+        agg[key][0] += 1; agg[key][1] += d
+    print('=== Lücken nach den ersten drei AOW4-Rahmen davor:')
+    for key, (n, d) in sorted(agg.items(), key=lambda x: -x[1][1])[:12]:
+        print(f'{n:4d}x {d:6.2f} s  ' + '  <-  '.join(name(x)[:70] for x in key))
+    sys.exit()
 
 # ---------------- Auswertung
 why = collections.Counter(k[1] for k in K)
