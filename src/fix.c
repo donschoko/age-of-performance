@@ -1,6 +1,6 @@
-/* Age of Performance - fix DLL for Age of Wonders 4 (v2.4.0)
+/* Age of Performance - fix DLL for Age of Wonders 4 (v2.5.0)
  *
- * Three independent fixes plus one experimental option. Each one can be switched off in AgeOfPerformance.ini and has its
+ * Six independent fixes plus one experimental option. Each one can be switched off in AgeOfPerformance.ini and has its
  * own safety net: if anything does not match (other game build, unexpected bytes), only that part stays off and the game
  * runs unmodified.
  *
@@ -31,6 +31,21 @@
  *     DISPATCH_VERIFY=1 is a test mode that checks every cached dispatch against the full check and reports mismatches in
  *     the status file. Tested 2026-12-16: 0 mismatches in 2.3 million checked dispatches, 98 % fewer handler calls, but no
  *     measurable change in frame time (large battle replay, 2 + 2 runs), so it stays off.
+ *  5. Startup fix (TEXTURE_LIST, v2.5): while loading, the renderer appends one UpdateTexture command per texture to the
+ *     END of a linked command list. For every single texture the game walks the whole list to find the end and to add 1 to
+ *     the index of every command (AOW4+0xad21ee..0xad224c). The cost grows with the square of the number of textures:
+ *     ~34 s of the ~80 s until the main menu on the test system, during which the main thread does nothing else. The fix
+ *     remembers the end of the list and adds the index offset once when the function returns; list, order and indices are
+ *     the same as before. TEXTURE_LIST_VERIFY=1 is a test mode that checks the list after every call.
+ *  6. Fast text compare (FAST_TEXT, v2.5): the game's rich text parser calls _wcsnicmp and towlower very often. Under Wine
+ *     each character goes through LCMapStringW (~11 % of the time the heroes screen needs to open). The hooks handle
+ *     plain ASCII characters directly and pass everything else to the original.
+ *  7. Pool search fix (POOL_SEARCH, v2.5): the renderer keeps the buckets of a hash table in a pool of 1,048,576 slots
+ *     (EVirtualPoolT). When the table grows, the pool looks for a free range, e.g. 262,144 slots in a row. If a used slot
+ *     is in the way, the game starts over at the next free slot and runs into the same used slot again, up to 100,000
+ *     times: 9-12 s on the render thread while loading, during which the main thread waits. The fix continues behind the
+ *     used slot. It finds the same range, because every start before it contains the used slot (compared with the original
+ *     machine code, see data/startup-fix-build127936-2026-12-23.txt).
  *
  * Loading: the DLL is a proxy for version.dll (AOW4.exe imports VERSION.dll). Put it next to AOW4.exe. Under Wine/Proton
  * the launch option WINEDLLOVERRIDES="version=n,b" is required. Disable everything: environment variable AOP_DISABLE=1,
@@ -38,15 +53,15 @@
  *   AgeOfPerformance.ini         settings (optional, defaults below)
  *   AgeOfPerformance-status.txt  rewritten at every game start; which parts are active, plus a summary every 5 minutes
  *
- * World map fix: AOW4.exe builds 127390 (PE TimeDateStamp 0x6afc4f9b) and 127936 (0x6b18160d), see table `builds`.
- * Other two fixes: Noesis.dll TimeDateStamp 0x6707ea85 (unchanged in both game builds). */
+ * World map fix, startup fix and pool search fix: AOW4.exe builds 127390 (PE TimeDateStamp 0x6afc4f9b) and 127936 (0x6b18160d), see table `builds`.
+ * Binding fixes: Noesis.dll TimeDateStamp 0x6707ea85 (unchanged in both game builds). */
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <intrin.h>
 #include "MinHook.h"
 
-#define AOP_VERSION "2.4.0"
+#define AOP_VERSION "2.5.0"
 
 void *g_real[14];                 /* used by fix-stubs.S (proxy exports) */
 static void *g_tramp[2];
@@ -57,10 +72,11 @@ static void status(const char *fmt, ...);
 
 /* Supported game builds. Function bodies and object layout were compared instruction by instruction between the builds
  * (tools/perf-auswertung/build-abgleich.py): only the addresses moved. vft = TStackE vftable (RTTI), used for the
- * liveness check before an eviction. */
-static const struct build { uint32_t ts; const char *name; uint32_t rva_upd, rva_destroy, rva_vft; } builds[] = {
-    {0x6afc4f9bu, "1.17004.127390", 0xe591e0, 0xe24a20, 0x1c9e768},
-    {0x6b18160du, "1.017.005.127936", 0xe5b130, 0xe26b00, 0x1ca3c18},
+ * liveness check before an eviction. tex = function that queues the texture updates (startup fix),
+ * pool = EVirtualPoolT::Allocate of the pool with 1,048,576 slots of 8 bytes (pool search fix). */
+static const struct build { uint32_t ts; const char *name; uint32_t rva_upd, rva_destroy, rva_vft, rva_tex, rva_pool; } builds[] = {
+    {0x6afc4f9bu, "1.17004.127390", 0xe591e0, 0xe24a20, 0x1c9e768, 0xad0bd0, 0xaaf6f0},
+    {0x6b18160du, "1.017.005.127936", 0xe5b130, 0xe26b00, 0x1ca3c18, 0xad1d50, 0xab0870},
 };
 static const struct build *g_build;
 
@@ -363,6 +379,119 @@ static int setup_prefilter(void) {
     return 1;
 }
 
+/* ---- 5. Startup fix: append to the render command list without walking it (v2.5) ----
+ * Render context C: [C+0x2a8] = head of the command list (newest first), [C+0x2b0] = running counter. Command N:
+ * [N+8] = next (older), [N+0x10] = previous (newer), [N+0x18] = index. Other commands are inserted at the head with index =
+ * counter++; texture updates are appended at the end, which costs the game one walk over the list per texture (+1 on every
+ * index, the new one gets the index the last one had).
+ * Here all indices and the counter are kept K too low while the function runs (K = appended textures). A command that the
+ * original code inserts at the head in between takes its index from the counter, so it is K too low as well. When the
+ * function returns, K is added to everything once. Nothing that the function calls reads the list (call tree checked). */
+#define TL_ENTRY 0x49eu            /* offset of the append code in the function: 0xad21ee - 0xad1d50 */
+#define TL_LEN 0x5fu               /* length of the append code; execution continues right behind it */
+#define TLQ(p, o) (*(char *volatile *)((p) + (o)))
+#define TLD(p, o) (*(volatile uint32_t *)((p) + (o)))
+typedef struct { char *volatile ctx; char *tail; uint32_t k, len; } tl_t;   /* len: statistics only */
+static tl_t g_tl[8];               /* one slot per running call (normally only the main thread uses this function) */
+void *g_tl_resume;                 /* used by fix-stubs.S */
+extern void tl_stub(void);
+static void (*o_tex)(char *, void *);
+static int g_texlist = 1, g_texverify = 0;
+static volatile uint64_t g_tl_n, g_tl_calls, g_tl_max, g_tl_steps, g_tl_slow, g_tl_checked, g_tl_bad;
+void tl_append(char *ctx, char *n) {
+    tl_t *t = NULL;
+    for (int i = 0; i < 8; i++) if (g_tl[i].ctx == ctx) { t = &g_tl[i]; break; }
+    char *head = TLQ(ctx, 0x2a8), *last = NULL;
+    if (!t) {                      /* no slot (not expected): same work as the original */
+        g_tl_slow++; TLD(ctx, 0x2b0)++;
+        for (char *p = head; p; p = TLQ(p, 8)) { TLD(p, 0x18)++; last = p; }
+        TLD(n, 0x18) = last ? TLD(last, 0x18) - 1 : 0;
+    } else if (!head) {            /* empty list: nothing to shift, the counter really grows */
+        TLD(ctx, 0x2b0)++; TLD(n, 0x18) = 0u - t->k; t->tail = n; t->len = 1;
+    } else {
+        last = t->tail;
+        if (!last) { t->len = 0; for (char *p = head; p; p = TLQ(p, 8)) { last = p; t->len++; } }   /* first append of this call: find the end once */
+        g_tl_steps += t->len++;        /* steps the original would have made (at least: commands inserted in between are not counted) */
+        t->k++; TLD(n, 0x18) = TLD(last, 0x18) - 1; t->tail = n;
+    }
+    TLQ(n, 8) = NULL; TLQ(n, 0x10) = last;
+    if (last) TLQ(last, 8) = n;
+    if (!head) TLQ(ctx, 0x2a8) = n;
+}
+/* Test mode: state before the call, and check afterwards that list, order, indices and counter are what the original
+ * algorithm produces (commands inserted at the head: index from the counter; appended: count down from the old last one). */
+typedef struct { char *head, *tail; uint32_t n, count, ihead, itail; } tlsnap_t;
+static tlsnap_t tl_snap(char *ctx) {
+    tlsnap_t s = {TLQ(ctx, 0x2a8), NULL, 0, TLD(ctx, 0x2b0), 0, 0};
+    for (char *p = s.head; p; p = TLQ(p, 8)) { s.tail = p; s.n++; }
+    if (s.head) { s.ihead = TLD(s.head, 0x18); s.itail = TLD(s.tail, 0x18); }
+    return s;
+}
+static int tl_check(char *ctx, const tlsnap_t *b, uint32_t k) {
+    uint32_t n = 0, front = 0; int seen = 0; char *prev = NULL, *p = TLQ(ctx, 0x2a8);
+    for (; p; prev = p, p = TLQ(p, 8), n++) {
+        if (TLQ(p, 0x10) != prev) return 0;                                /* links */
+        if (p == b->head) { seen = 1; if (TLD(p, 0x18) != b->ihead + k) return 0; }
+        if (!seen) front++;
+        if (b->tail && p == b->tail) {                                      /* old last one, then the appended ones */
+            uint32_t want = b->itail + k, m = 0;
+            if (TLD(p, 0x18) != want) return 0;
+            for (char *q = TLQ(p, 8); q; q = TLQ(q, 8)) { m++; if (TLD(q, 0x18) != --want) return 0; }
+            if (m != k) return 0;
+        }
+    }
+    if (!b->head) return TLD(ctx, 0x2b0) == b->count + n && (!prev || TLD(prev, 0x18) == 0 || TLD(prev, 0x18) == b->count);
+    return n == b->n + front + k && TLD(ctx, 0x2b0) == b->count + front + k;
+}
+static void h_tex(char *ctx, void *arg) {
+    tl_t *t = NULL; tlsnap_t b; if (g_texverify) b = tl_snap(ctx);
+    for (int i = 0; i < 8 && !t; i++) {
+        if (g_tl[i].ctx == ctx) break;      /* nested call for the same context: the outer call does the shift */
+        if (!InterlockedCompareExchangePointer((void *volatile *)&g_tl[i].ctx, ctx, NULL)) { t = &g_tl[i]; t->tail = NULL; t->k = 0; }
+    }
+    o_tex(ctx, arg);
+    if (!t) return;
+    uint32_t k = t->k;
+    if (k) {
+        for (char *p = TLQ(ctx, 0x2a8); p; p = TLQ(p, 8)) TLD(p, 0x18) += k;
+        TLD(ctx, 0x2b0) += k;
+        g_tl_n += k; g_tl_calls++; if (k > g_tl_max) g_tl_max = k;
+    }
+    t->tail = NULL; t->k = 0; t->ctx = NULL;
+    if (g_texverify && k) { g_tl_checked++; if (!tl_check(ctx, &b, k)) g_tl_bad++; }
+}
+
+/* ---- 6. Fast text compare (v2.5) ----
+ * _wcsnicmp and towlower of the C runtime. Lower case of an ASCII character is the same in every locale the runtime knows
+ * (it uses the non-linguistic mapping), so only other characters need the original. */
+static int (*o_wcsnicmp)(const wchar_t *, const wchar_t *, size_t);
+static wint_t (*o_towlower)(wint_t);
+static int g_fasttext = 1;
+static inline unsigned lowa(unsigned c) { return c - 'A' < 26u ? c + 32 : c; }
+static int h_wcsnicmp(const wchar_t *a, const wchar_t *b, size_t n) {
+    if (!a || !b || n > 0x7fffffff) return o_wcsnicmp(a, b, n);
+    for (; n; n--, a++, b++) {
+        unsigned x = *a, y = *b;
+        if ((x | y) >= 0x80) return o_wcsnicmp(a, b, n);
+        x = lowa(x); y = lowa(y);
+        if (x != y || !x) return (int)x - (int)y;
+    }
+    return 0;
+}
+static wint_t h_towlower(wint_t c) { return c < 0x80 ? (wint_t)lowa(c) : o_towlower(c); }
+static int setup_fasttext(void) {
+    HMODULE u = GetModuleHandleA("ucrtbase.dll");
+    void *p = u ? (void *)GetProcAddress(u, "_wcsnicmp") : NULL, *q = u ? (void *)GetProcAddress(u, "towlower") : NULL;
+    if (!p || !q) { status("Fast text compare NOT active: ucrtbase.dll functions not found"); return 0; }
+    MH_STATUS s = MH_CreateHook(p, (void *)h_wcsnicmp, (void **)&o_wcsnicmp);
+    if (s == MH_OK) s = MH_CreateHook(q, (void *)h_towlower, (void **)&o_towlower);
+    if (s == MH_OK) s = MH_EnableHook(p);
+    if (s == MH_OK) s = MH_EnableHook(q);
+    if (s != MH_OK) { status("Fast text compare NOT active: %s", MH_StatusToString(s)); return 0; }
+    status("Fast text compare ACTIVE (_wcsnicmp, towlower)");
+    return 1;
+}
+
 /* ---- Settings (AgeOfPerformance.ini next to the DLL; NAME=value, # starts a comment) ---- */
 static struct { char name[64]; double val; } g_ov[64];
 static int g_nov;
@@ -405,16 +534,76 @@ static BOOL ready(int i) {
     if (!(mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) return FALSE;
     return memcmp(p, targets[i].expect, 16) == 0;
 }
-static int setup_worldmap(void) {
+static void find_build(void) {
     g_exe = (uint8_t *)GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(g_exe + ((IMAGE_DOS_HEADER *)g_exe)->e_lfanew);
     for (size_t i = 0; i < sizeof builds / sizeof *builds; i++)
         if (builds[i].ts == nt->FileHeader.TimeDateStamp) g_build = &builds[i];
-    if (!g_build) {
-        status("World map fix NOT active: unknown game build (update?), AOW4.exe TimeDateStamp %#lx",
-               (unsigned long)nt->FileHeader.TimeDateStamp);
-        return 0;
+    if (!g_build) status("Unknown game build (update?), AOW4.exe TimeDateStamp %#lx: world map fix, startup fix and pool search fix NOT active",
+                         (unsigned long)nt->FileHeader.TimeDateStamp);
+}
+/* ---- 5. Startup fix: setup (before the world map fix, the texture commands are queued early) ---- */
+static int setup_texlist(void) {
+    static const uint8_t ex_head[] = {0x48,0x89,0x54,0x24,0x10,0x48,0x89,0x4c,0x24,0x08,0x53,0x55,0x56,0x57,0x41,0x54,
+        0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xec,0xd8,0x00,0x00,0x00,0x4c,0x8b,0xe2,0x4c,0x8b,0xe9};
+    static const uint8_t ex_app[TL_LEN] = {   /* the complete append code that is replaced */
+        0x41,0xff,0x85,0xb0,0x02,0x00,0x00,0x49,0x8b,0x85,0xa8,0x02,0x00,0x00,0x33,0xed,0x8b,0xcd,0x48,0x85,0xc0,0x74,0x1a,
+        0x66,0x66,0x66,0x0f,0x1f,0x84,0x00,0x00,0x00,0x00,0x00,0xff,0x40,0x18,0x48,0x8b,0xc8,0x48,0x8b,0x40,0x08,0x48,0x85,
+        0xc0,0x75,0xf1,0x48,0x89,0x6b,0x08,0x48,0x89,0x4b,0x10,0x48,0x85,0xc9,0x74,0x0e,0x8b,0x41,0x18,0xff,0xc8,0x89,0x43,
+        0x18,0x48,0x89,0x59,0x08,0xeb,0x03,0x89,0x6b,0x18,0x49,0x39,0xad,0xa8,0x02,0x00,0x00,0x75,0x07,0x49,0x89,0x9d,0xa8,
+        0x02,0x00,0x00};
+    uint8_t *f = g_exe + g_build->rva_tex, *a = f + TL_ENTRY;
+    int ok = 0;   /* encrypted on disk (SteamStub), see setup_worldmap */
+    for (int t = 0; t < 1200 && !ok; t++) {
+        MEMORY_BASIC_INFORMATION mi;
+        ok = VirtualQuery(f, &mi, sizeof mi) && (mi.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) &&
+             !memcmp(f, ex_head, sizeof ex_head) && !memcmp(a, ex_app, sizeof ex_app);
+        if (!ok) Sleep(50);
     }
+    if (!ok) { status("Startup fix NOT active: target bytes do not match (after 60 s)"); return 0; }
+    Sleep(500);
+    g_tl_resume = a + TL_LEN;
+    void *unused;
+    /* the function hook first: without it, the stub falls back to the original (slow) way */
+    MH_STATUS s = MH_CreateHook(f, (void *)h_tex, (void **)&o_tex);
+    if (s == MH_OK) s = MH_CreateHook(a, (void *)tl_stub, &unused);
+    if (s == MH_OK) s = MH_EnableHook(f);
+    if (s == MH_OK) s = MH_EnableHook(a);
+    if (s != MH_OK) { status("Startup fix NOT active: %s", MH_StatusToString(s)); return 0; }
+    status("Startup fix ACTIVE (AOW4+%#x%s)", g_build->rva_tex, g_texverify ? ", VERIFY mode" : "");
+    return 1;
+}
+/* ---- 7. Pool search fix: setup ---- */
+void *g_vp_resume;                 /* used by fix-stubs.S */
+extern void vp_skip(void);
+static int g_poolsearch = 1;
+static int setup_poolsearch(void) {
+    static const uint8_t ex_head[] = {0x48,0x89,0x5c,0x24,0x08,0x4c,0x89,0x44,0x24,0x18,0x89,0x54,0x24,0x10,0x55,0x56,0x57,0x41,
+        0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xec,0x90,0x00,0x00,0x00,0x41,0xc7,0x00,0xff,0xff,0xff,0xff,0x8b,0xda,0x4c,0x8b,0xe9};
+    static const uint8_t ex_loop[] = {   /* +0x14e: test of one free range, jumps to +0x2e1 if a slot is used */
+        0x46,0x8d,0x34,0x16,0x41,0x03,0xde,0x8d,0x6b,0xff,0x41,0x3b,0xef,0x0f,0x83,0xcd,0x01,0x00,0x00,0x41,0x8b,0xc6,0x44,0x3b,
+        0xf5,0x77,0x33,0x0f,0x1f,0x80,0x00,0x00,0x00,0x00,0x8b,0xc8,0x83,0xe1,0x3f,0x44,0x0f,0xb6,0xc1,0x8b,0xc8,0x85,0xc0,0x79,
+        0x03,0x8d,0x48,0x3f,0xc1,0xf9,0x06,0x48,0x63,0xc9,0x49,0x8b,0x14,0xcb,0x4c,0x0f,0xa3,0xc2,0x0f,0x82,0x4b,0x01,0x00,0x00};
+    static const uint8_t ex_next[] = {   /* +0x2e1: next slot (replaced up to +0x2ef), next word, next group */
+        0x8b,0x9c,0x24,0xd8,0x00,0x00,0x00,0x41,0x8b,0xc2,0x49,0x0f,0xb3,0xc1,0x4d,0x85,0xc9,0x0f,0x85,0x38,0xfe,0xff,0xff};
+    uint8_t *f = g_exe + g_build->rva_pool, *a = f + 0x2e1;
+    int ok = 0;   /* encrypted on disk (SteamStub), see setup_worldmap */
+    for (int t = 0; t < 1200 && !ok; t++) {
+        MEMORY_BASIC_INFORMATION mi;
+        ok = VirtualQuery(f, &mi, sizeof mi) && (mi.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) &&
+             !memcmp(f, ex_head, sizeof ex_head) && !memcmp(f + 0x14e, ex_loop, sizeof ex_loop) && !memcmp(a, ex_next, sizeof ex_next);
+        if (!ok) Sleep(50);
+    }
+    if (!ok) { status("Pool search fix NOT active: target bytes do not match (after 60 s)"); return 0; }
+    g_vp_resume = a + 14;
+    void *unused;
+    MH_STATUS s = MH_CreateHook(a, (void *)vp_skip, &unused);
+    if (s == MH_OK) s = MH_EnableHook(a);
+    if (s != MH_OK) { status("Pool search fix NOT active: %s", MH_StatusToString(s)); return 0; }
+    status("Pool search fix ACTIVE (AOW4+%#x)", g_build->rva_pool);
+    return 1;
+}
+static int setup_worldmap(void) {
     targets[0].rva = g_build->rva_upd; targets[1].rva = g_build->rva_destroy;
     g_stack_vft = (uint64_t)(uintptr_t)(g_exe + g_build->rva_vft);
     int ok = 0;   /* the code section is encrypted on disk (SteamStub) and decrypted at the entry point: wait for it */
@@ -443,16 +632,26 @@ static DWORD WINAPI worker(LPVOID unused) {
       g_tsc_hz = (uint64_t)((double)(t1 - t0) * f.QuadPart / (double)(q1 - q0)); }
     if (MH_Initialize() != MH_OK) { status("MinHook initialisation failed, NOTHING active"); goto done; }
     int xi = g_xithrottle && setup_xinput();
+    int ft = g_fasttext && setup_fasttext();
+    find_build();
+    int tl = g_build && g_texlist && setup_texlist();
+    int vp = g_build && g_poolsearch && setup_poolsearch();
     int vf = g_prefilter && setup_prefilter();
-    int wk = g_keepalive && setup_worldmap();
-    if (!xi && !vf && !wk) { status("No part active"); goto done; }
-    /* summary every 5 minutes (counters are approximate: no lock, updates from several threads possible) */
-    for (int m = 5; ; m += 5) {
-        Sleep(300000);
+    int wk = g_build && g_keepalive && setup_worldmap();
+    if (!xi && !vf && !wk && !tl && !ft && !vp) { status("No part active"); goto done; }
+    /* summary after 2 and 5 minutes, then every 5 minutes (counters are approximate: no lock, updates from several threads possible) */
+    for (int m = 2, step = 2; ; step = m == 2 ? 3 : 5, m += step) {
+        Sleep(step * 60000);
         uint64_t xc = g_xi_calls, xs = g_xi_saved, vc = g_vf_calls, vs = g_vf_skip;
         status("Summary after %d min: XInput %llu calls, %llu throttled (%.1f %%); prefilter %llu calls, %llu skipped "
                "(%.1f %%); world map %d armies kept", m, (unsigned long long)xc, (unsigned long long)xs,
                xc ? 100.0 * xs / xc : 0.0, (unsigned long long)vc, (unsigned long long)vs, vc ? 100.0 * vs / vc : 0.0, g_kn);
+        if (tl) status("  startup fix: %llu textures appended in %llu calls (at most %llu per call), %llu million list steps saved, "
+                       "%llu without slot%s", (unsigned long long)g_tl_n, (unsigned long long)g_tl_calls,
+                       (unsigned long long)g_tl_max, (unsigned long long)(g_tl_steps / 1000000), (unsigned long long)g_tl_slow,
+                       g_tl_bad ? "; LIST CHECK FAILED" : "");
+        if (tl && g_texverify) status("  startup fix VERIFY: %llu calls checked, %llu inconsistent",
+                                      (unsigned long long)g_tl_checked, (unsigned long long)g_tl_bad);
         if (g_dc_tid && o_inv) {
             uint64_t dcc = g_dc_calls;
             status("  dispatch cache: %llu long dispatches, %.1f %% from cache, %llu rebuilt, %llu not cacheable, "
@@ -510,11 +709,16 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID res) {
     g_prefilter = ov("BINDING_PREFILTER", 1) != 0;
     g_dispatch_cache = ov("BINDING_DISPATCH_CACHE", 0) != 0;   /* experimental, see 4. */
     g_dispatch_verify = ov("DISPATCH_VERIFY", 0) != 0;
+    g_texlist = ov("TEXTURE_LIST", 1) != 0;
+    g_texverify = ov("TEXTURE_LIST_VERIFY", 0) != 0;
+    g_fasttext = ov("FAST_TEXT", 1) != 0;
+    g_poolsearch = ov("POOL_SEARCH", 1) != 0;
     g_dc_tid = GetCurrentThreadId();   /* DllMain runs on the game's main thread, which also runs the UI */
     g_st = open_here(L"AgeOfPerformance-status.txt", L"w");
-    status("Age of Performance fix DLL v" AOP_VERSION " loaded (world map fix %s, XInput throttle %s, binding prefilter %s)",
-           g_keepalive ? "on" : "OFF", g_xithrottle ? "on" : "OFF", g_prefilter ? "on" : "OFF");
-    if (!g_keepalive && !g_xithrottle && !g_prefilter) { if (g_st) fclose(g_st); g_st = NULL; return TRUE; }
+    status("Age of Performance fix DLL v" AOP_VERSION " loaded (world map fix %s, XInput throttle %s, binding prefilter %s, "
+           "startup fix %s, fast text %s, pool search fix %s)", g_keepalive ? "on" : "OFF", g_xithrottle ? "on" : "OFF", g_prefilter ? "on" : "OFF",
+           g_texlist ? "on" : "OFF", g_fasttext ? "on" : "OFF", g_poolsearch ? "on" : "OFF");
+    if (!g_keepalive && !g_xithrottle && !g_prefilter && !g_texlist && !g_fasttext && !g_poolsearch) { if (g_st) fclose(g_st); g_st = NULL; return TRUE; }
     CloseHandle(CreateThread(NULL, 0, worker, NULL, 0, NULL));
     return TRUE;
 }

@@ -36,6 +36,7 @@ timestamps of the v10 run.
 | `worldmap-longrun-build127936-2026-12-11.txt` | World map fix v2.2.0: 15-minute pans with growing reach, with and without the fix |
 | `play-test-v2.2.0-2026-12-15.txt` | Play test of v2.2.0 and tooltip fix version 2: three normal sessions (~3 h 45 min), status file of the 80-minute session (eviction kicks in after 75 minutes) |
 | `outline-battle-build127936-2026-12-16.txt` | Optional outline (`xaml-fix.py apply --outline`) in the large battle replay: original vs. outline vs. opacity stop, 9 runs |
+| `startup-fix-build127936-2026-12-23.txt` | Startup fix and fast text compare (v2.5.0): cause, times to the main menu with and without the fix, consistency checks; profile of the top-bar screens and combat spell timings |
 | `dispatch-cache-build127936-2026-12-16.txt` | Experimental dispatch cache (v2.3.0, off by default): test mode results (0 mismatches) and frame times off/on/off/on |
 
 Not included: perf recordings (several GB, they contain stack memory of the game process), memory images of the game

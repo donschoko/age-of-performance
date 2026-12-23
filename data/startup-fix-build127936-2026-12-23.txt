@@ -1,0 +1,132 @@
+Startup fix and fast text compare (fix DLL v2.5.0) - measurements, game build v1.017.005.127936, 2026-12-23
+==========================================================================================================
+
+Setup: test system from the README (Ryzen 7 7435HS without boost, RTX 4060 Laptop, Proton-CachyOS), no mods, automated
+starts. "Time to main menu" = from the start of AOW4.exe until the title screen is recognised on a screenshot. "Gaps" =
+the two longest "TApplication::ProcessFrame() not called for ..." messages of the game's own log.
+
+
+1. Cause of the long freeze while loading (before the fix)
+-----------------------------------------------------------
+- perf with call stacks on the main thread: 8,514 of the samples during the longest gap (~34 s of CPU time) are in two
+  instructions of one function, AOW4+0xad1d50: a loop that walks a linked list.
+- The function queues UpdateTexture commands (TREVERFCommand...). Each one is appended to the END of the command list of
+  the render context. For every texture the game walks the complete list to find the end and to add 1 to the index of
+  every command on the way.
+- Counters of the fix DLL for one start plus loading a save: 162,433 textures in 52 to 57 calls, up to 89,260 in ONE call.
+  Walking the list would have taken 4,545 million steps.
+- All other threads are idle in the meantime (only the render thread works).
+
+
+2. Time to the main menu
+-------------------------
+Four starts in this order on 2026-12-23:
+
+  time   DLL                                       main menu   gaps
+  09:38  v2.4.0 (perf on the main thread)          81 s        33.9 s + 12.2 s
+  09:56  v2.5.0 (perf on the main thread)          46 s         3.0 s +  9.0 s
+  10:02  v2.5.0, TEXTURE_LIST=0 (no perf)          67 s        22.7 s + 11.3 s
+  10:04  v2.5.0 (no perf)                          43 s        11.5 s
+
+- Direct comparison under the same conditions (10:02 / 10:04): 67 -> 43 s.
+- Not a cache effect: the first two starts read the same amount from the SSD in the first 30 s (9.25 and 9.24 GB), and the
+  start without the fix at 10:02 came directly after one with the fix.
+- 80 earlier automated starts without the fix (10 to 23 December, different test setups): 58 to 81 s, median 68.5 s.
+  Both starts with the fix are faster than all of them.
+- The remaining gap of 9 to 12 s is the render thread: 97.9 % of its samples are in one function, AOW4+0xab0870, a
+  first-fit search for 262,144 free slots in a bitmap that restarts one slot later at every used slot.
+
+With the second fix (POOL_SEARCH); the longest gaps are from the game's log again:
+
+  10:20  v2.5.0, both fixes (perf after the start)  35 s        2.7 s
+  10:45  v2.5.0, both fixes                         37 s        2.6 s
+  10:48  v2.5.0, TEXTURE_LIST=0                    117 s       80.5 s
+  10:54  v2.5.0, TEXTURE_LIST=0, POOL_SEARCH=0     121 s       73.0 s + 12.1 s
+  10:57  v2.5.0, both fixes (final build)           35 s
+
+- With both fixes 35 to 37 s. Without the first fix 67 to 121 s on the same day: the length of the first freeze varies a
+  lot, for a reason that is not known (memory layout of the list is one candidate).
+
+
+3. Is the result the same?
+---------------------------
+- Pool search: the original machine code of the function (builds 127390 and 127936) in a test program, with and without
+  the patch: 3 x 4,800 random calls, 0 differences. Start-up case: 8.4-8.5 s -> 1 ms.
+- Test outside the game, new code against a re-implementation of the original loop: 12,000 calls with random sequences of
+  appended and head-inserted commands: 0 differences in links, order, indices and counter.
+- In the game with TEXTURE_LIST_VERIFY=1 (start to the main menu, 10:04): 49 calls checked, 0 inconsistent.
+- World map and heroes screen after loading a late-game save looked normal on screenshots.
+
+
+4. Fast text compare
+---------------------
+The rich text parser of the game (AOW4+0xa1a00 / 0xa1600) calls _wcsnicmp and towlower for every tag. Under Wine this ends
+in LCMapStringW per character. Longest frame when opening (late-game save, turn 113, 2 opens each, perf running in all):
+
+  screen       without        with
+  heroes       826, 837 ms    733, 752 ms
+  diplomacy    307, 320 ms    263, 265 ms
+
+v2.4.0 against v2.5.0, so both new parts are on in the right column. Only 2 opens each. The runs before the fix match the
+share of these functions in the profile (94 and 50 ms). Two million random ASCII comparisons outside the game: 0
+differences. The gain on Windows is not measured; the Windows C runtime is probably faster here.
+
+
+5. Other screens: where the time goes (perf with call stacks, 2 opens each, v2.4.0)
+------------------------------------------------------------------------------------
+Longest frame; "game" = view models built in the click handler, "Noesis" = building UI elements.
+
+  heroes, open      826-837 ms   81 % game: one UnitData view model per hero, description texts, text parser
+  arcane forge      511-518 ms   84 % building the lists: ComboBox::OnSelectionChanged -> item view models
+  armies            488-497 ms   44 % game (UnitData view models), 34 % Noesis (VirtualizingStackPanel)
+  empire, open      347-349 ms   79 % Noesis (skill tree: ItemsControls in a Canvas)
+  empire, close     364-365 ms
+  diplomacy         307-320 ms   65 % ListBox items after setting the DataContext
+  closing the others: heroes 60-63, forge 127-130, armies 101, diplomacy 42-43 ms
+
+Casting a spell in combat (one battle): spellbook open 202-205 ms, close 84 ms, choosing the spell 146 ms, the cast itself
+at most 90 ms (3 frames over 50 ms).
+
+Second session with v2.5.0 (large siege battle, late game, turn 2 of the battle, save reloaded before each spell). Longest
+frame within 2.8 s after the click:
+
+  combat spellbook open                              ~219 ms (median of 6)
+  choosing a spell (5 different ones)                116-126 ms
+  casting: Tears of the Crimson Lord (area)          108 ms
+           Infectious Insanity (enemy unit)          105 ms
+           Withering Mist (all enemies)              108 ms
+           Unholy Champion (own unit)                106 ms
+           Astral Severance (enemy of magic origin)  116 ms
+  hero ability (poison bolt)                         107 ms
+  moving the hero                                    179-181 ms
+
+No spell stands out. (English spell names translated from the German game.)
+
+
+6. Battle speed and frame rate (same battle, v2.5.0)
+----------------------------------------------------
+                         fps     median    99 %     max     frames > 50 ms   GPU load
+  own turn, speed 1x     33.9    29.5 ms   35 ms    39 ms    0               47 %
+  own turn, speed 2x     33.8    29.6 ms   34 ms    35 ms    0               47 %
+  own turn, speed 1x     33.5    29.6 ms   35 ms    45 ms    0               45 %
+  own turn, speed 3x     34.0    29.4 ms   35 ms    36 ms    0               45 %
+  auto combat, 1x, 24 s  29.5    32.4 ms   75 ms   188 ms   20               41 %
+  auto combat, 2x, 24 s  28.6    32.4 ms   90 ms   250 ms   32               41 %
+
+The speed setting does not change the frame rate. The main thread is the limit even when nothing happens. Its time is
+spread over many parts; none of them stands out like the loops above. Own turn (inclusive): FX renderer 17 %, simulation
+incl. UI events 16 % (unit banners 7 %, updated every frame), Noesis rendering 13 %, renderer 10 %, Noesis view 9 %, octree
+visibility 8 %. Auto combat: simulation incl. UI events 27 % (unit banners 12 %), Noesis view 14 %, FX renderer 13 %.
+
+
+7. Loading a save
+------------------
+From TGameLoadFES to TGamePlayFES in the game's log, turn-113 save from the main menu, then a battle save from the running
+game twice:
+
+  startup fixes on      12.0  12.1  12.4 s
+  TEXTURE_LIST=0        12.1  12.3  12.3 s
+
+No difference. One worker thread is busy for 10 of the 12 s (perf with call stacks): 3 s TSimulation::vf16, 7 s
+TWorld::vf33 (cities, structures, units, diplomacy; spread over many functions). About 1.3 s are spent building a table of
+mesh names (every name against every wildcard pattern), on every load.

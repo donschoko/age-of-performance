@@ -3,6 +3,25 @@
 Up to v2.1.0 all versions target Age of Wonders 4 v1.17004.127390 (AOW4.exe PE timestamp `0x6afc4f9b`). v2.2.0 also
 supports v1.017.005.127936 (`0x6b18160d`).
 
+## v2.5.0 – 2026-12-23
+
+- **The game starts in about half the time: 67 → 35 s to the main menu** (two fixes, both on by default).
+- **Startup fix (DLL, `TEXTURE_LIST`): 67 → 43 s.** While loading, the renderer
+  queues one command per texture at the end of a linked list and walks the whole list for each of them (up to 89,260
+  textures in one call, 4.5 billion steps for one start plus loading a save). The fix remembers the end of the list; the resulting list is the same.
+  80 earlier automated starts without the fixes took 58–81 s, two more on the release day 117 and 121 s; three starts with
+  both fixes 35, 37 and 35 s. Works on builds 127390 (same code, not tested in the game) and 127936.
+  `TEXTURE_LIST_VERIFY=1` is a test mode that checks the list. Data: `data/startup-fix-build127936-2026-12-23.txt`.
+- **Pool search fix (DLL, `POOL_SEARCH`): 43 → 35 s.** The render thread looks for a large free range in a bitmap and starts
+  again one slot later whenever it meets a used slot. The fix continues behind the used slot: 8.5 s → 1 ms for one search,
+  same result (14,400 random calls of the game's own code on both builds, 0 differences).
+- **Fast text compare (DLL, `FAST_TEXT`, on by default):** `_wcsnicmp` and `towlower` handle ASCII characters directly
+  instead of going through Wine's locale functions. Late-game save, 2 opens each: longest frame when opening the heroes
+  screen 831 → 743 ms, diplomacy 313 → 264 ms.
+- The status file now has a first summary after 2 minutes.
+- Analysis without a fix: where the time goes when opening the heroes, forge, armies, empire and diplomacy screens, and
+  frame times of casting spells in combat, loading a save, and battle speed (same data file).
+
 ## v2.4.0 – 2026-12-16
 
 - **Spellbook fix in `xaml-fix.py`, applied by `apply` by default (`--no-spellbook` leaves it out).** The spellbook

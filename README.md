@@ -12,12 +12,18 @@ official patch for everyone.
 > The fix DLL modifies the running game process. Use it in single player and at your own risk. No game files are
 > distributed in this repository.
 
-> **New in v2.4.0 (2026-12-16): spellbook fix.** Opening the spellbook (world map and combat) built the spell entries of
+> **New in v2.5.0 (2026-12-23): the game starts in about half the time.** Two loops wasted most of the loading time: one
+> walks a list of up to 80,000 textures once *per texture*, the other searches a free memory range slot by slot. The DLL
+> removes both: **67 → 35 s to the main menu** on the test system
+> ([details](#7-game-start-two-loops-that-do-the-same-work-again-and-again)). It also makes text comparisons cheaper under
+> Wine/Proton (heroes screen 831 → 743 ms). Replace `version.dll` and `AgeOfPerformance.ini`; the XAML fixes are unchanged.
+>
+> **v2.4.0 (2026-12-16): spellbook fix.** Opening the spellbook (world map and combat) built the spell entries of
 > *every* page of the book, although only two pages are visible: in the late game one frame of **~0.7 s** every time you
 > open it, and ~0.35 s when you close it. `xaml-fix.py apply` now lets each page build its entries only when it is opened
 > or turned: **opening 673 → 267 ms, closing 347 → 154 ms**, and it looks exactly the same
 > ([details](#spellbook-fixed-in-v240)). Just run `python3 xaml-fix.py apply` again with the new script.
-> The DLL only changes its version number.
+> The DLL only changed its version number.
 >
 > **v2.3.0 (2026-12-16):** optional cheaper outline for floating combat texts, `xaml-fix.py apply --outline`:
 > in a large battle, frames over 80 ms **5.8 → 2.9 per minute** on top of the tooltip fix, 33.8 → 35.4 fps. The outline
@@ -102,6 +108,7 @@ XInput problem is worse under Proton, but the polling pattern behind it also goe
 | 5 | Hitches when opening screens (city, spellbook, leader …) | 0.5–2.4 s freezes, 6–12 per turn in the late game | **Spellbook fixed** (XAML, v2.4.0), other screens open | Spellbook (late game, world map): longest frame when opening **673 → 267 ms**, when closing **347 → 154 ms** ([data](data/spellbook-fix-build127936-2026-12-16.txt)). Not fixed yet: heroes ~800 ms, arcane forge ~520 ms, armies ~505 ms, empire ~330 ms, diplomacy ~310 ms, adding to the city queue 130–180 ms ([data](data/ui-screens-build127936-2026-12-16.txt)) |
 | 6 | Animation setup of dying or summoned figures runs as one long job; the main thread waits for it | Battles: 0.3–0.9 s freezes when figures die (area spells) or are summoned | **Cause found, not fixed** (no game setting helps, no low-risk patch) | One battle (~105 s): 29–36 frames > 100 ms, 10.6–12.2 s standstill; one worker computes 0.3–0.7 s while the other 11 are idle ([data](data/combat-hitch-animation-job-build127936-2026-12-16.txt)) |
 | 6 | Battles: CPU-bound frame rate (UI and 3D preparation) | Large battles at ~26 fps with the GPU at 35 % | **Partly improved** by 2–4, rest open | – |
+| 7 | Game start: one walk over the whole command list per texture, and a slot-by-slot search for free descriptor ranges | Freezes of 20–80 s and 9–12 s before the main menu | **Fixed** (DLL, v2.5.0) | Main menu after **67 → 35 s** ([data](data/startup-fix-build127936-2026-12-23.txt)) |
 
 **Combined effect of fixes 2 and 3** (same save, fix 1 already active in both runs):
 
@@ -160,9 +167,9 @@ Proton inside the prefix `steamapps/compatdata/1669000/pfx/drive_c/users/steamus
   ([`data/play-test-v2.2.0-2026-12-15.txt`](data/play-test-v2.2.0-2026-12-15.txt)). The memory and frame-time cost of
   512 kept armies has not been measured.
 - **Multiplayer** has not been tested (see [Multiplayer](#multiplayer)).
-- **Game updates.** With a new game build the world map fix switches itself off until a new release supports that build.
+- **Game updates.** With a new game build the world map fix and the startup fix switch themselves off until a new release supports it.
   The XInput throttle and the binding prefilter only depend on `Noesis.dll` and keep working as long as that file is
-  unchanged (see [After a game update](#after-a-game-update)). **Current state (2026-12-16):** v2.2.0 and v2.3.0 support builds
+  unchanged (see [After a game update](#after-a-game-update)). **Current state (2026-12-23):** v2.2.0 and later support builds
   127390 and 127936 (v1.017.005, AOW4.exe timestamp `0x6b18160d`). The world map code of 127936 is instruction-for-instruction
   the same as in 127390, only the addresses moved (see [technical notes](docs/technical-notes.md#build-127936-what-moved)).
 - **Tooltip fix (4):** version 1 (all 145 triggers) breaks plain-text tooltips on build 127936. Version 2 (2026-12-11)
@@ -448,6 +455,40 @@ the main thread. The preparation inside the game is what costs time. Older logs 
 after a figure dies (`Killing figure in slot …`, followed by `Could not find bone with name 'Reins_Root'`), which points to
 a model rebuild similar to problem 1.
 
+### 7. Game start: two loops that do the same work again and again
+
+**Loop 1, main thread** (address in build 127936, `0xad0bd0` in 127390). Before the main menu appears, the game stands still for 20–80 s without
+a single frame. The main thread spends that time in one loop of `AOW4+0xad1d50`. The function queues an `UpdateTexture`
+command for every loaded texture and appends it to the **end** of a linked list. To find the end, and to add 1 to the
+index of every command, it walks the whole list again **for every texture**. With up to 89,260 textures in one call that
+adds up to 4.5 billion steps through memory (counted for one start plus loading a save).
+
+The fix remembers the end of the list and adds the index offset once at the end of the call. Order, links and indices are
+the same as before (checked against the original algorithm with 12,000 random call sequences, and in the game with
+`TEXTURE_LIST_VERIFY=1`).
+
+**Loop 2, render thread.** After that, a second freeze of 9–12 s remained: the main thread waits for the render thread,
+which spends 98 % of its time in one function, `AOW4+0xab0870` (`0xaaf6f0` in 127390). It looks for a run of 262,144 free
+slots in a bitmap. Whenever it meets a used slot, it starts again **one slot later** and checks the same slots once more.
+The fix continues behind the used slot that was just found; no run that contains it can be free. The result is the same
+first free range (14,400 random calls of the game's own machine code with and without the fix, both builds, 0
+differences). One such search: 8.5 s → 1 ms.
+
+| Start | Main menu after |
+|---|---|
+| 80 automated starts without the fix (10–23 December) | 58–81 s, median 68.5 s |
+| Direct comparison, fix off | 67 s |
+| Direct comparison, loop 1 fixed | 43 s |
+| Both loops fixed (3 starts) | **35, 37, 35 s**, longest freeze 2.7 s |
+| Both fixes switched off again, an hour later | 121 s (freezes of 73 and 12 s) |
+
+Without the fix the length of the first freeze varies a lot from start to start (22–80 s on one day).
+
+It is not a disk cache effect: a start with the fix read as much from the SSD as the slowest one without it, and the
+start with the fix switched off came right after a fast one. The code is the same on Windows, so the fix should help there
+as well, but that has not been measured. Data:
+[`data/startup-fix-build127936-2026-12-23.txt`](data/startup-fix-build127936-2026-12-23.txt).
+
 ## Ruled out
 
 | Suspect | Result |
@@ -503,12 +544,15 @@ v2.2.0 or later. The SHA-256 of `version.dll` is listed in [`bin/SHA256SUMS`](bi
    Keep your other options, e.g. `WINEDLLOVERRIDES="version=n,b" gamemoderun %command%`.
 4. Start the game and load a save. Then open `AgeOfPerformance-status.txt` in the game folder. It should contain:
    ```
-   ... Age of Performance fix DLL v2.4.0 loaded (world map fix on, XInput throttle on, binding prefilter on)
+   ... Age of Performance fix DLL v2.5.0 loaded (world map fix on, XInput throttle on, binding prefilter on, startup fix on, fast text on, pool search fix on)
    ... XInput throttle ACTIVE (disconnected slots are polled only every 1000 ms)
+   ... Fast text compare ACTIVE (_wcsnicmp, towlower)
+   ... Startup fix ACTIVE (AOW4+0xad1d50)
+   ... Pool search fix ACTIVE (AOW4+0xab0870)
    ... Binding prefilter ACTIVE (Noesis+0x43350)
    ... World map fix ACTIVE for build 1.017.005.127936 (keep-alive on, freeze on, max. 256 armies, eviction on, ...)
    ```
-   After 5 minutes a summary follows (two lines), and another one every 5 minutes after that.
+   A summary follows after 2 and 5 minutes, and another one every 5 minutes after that.
 5. Recommended, the XAML fixes (needs Python 3): the tooltip fix (version 2) and, since v2.4.0, the spellbook fix. Tested
    with v1.017.005 (build 127936); the tooltip fix version 2 differs from the version tested with v1.17004.127390 only in
    11 triggers that never match. The script refuses other builds. If version 1 is applied, `apply` switches it to version 2.
@@ -552,7 +596,7 @@ tested**. To be safe, disable the DLL before playing multiplayer. Either remove 
 
 ### After a game update
 
-- The world map fix detects the new build and switches itself off. The status file says *"World map fix NOT active:
+- The world map fix and the startup fix detect the new build and switch themselves off. The status file says *"World map fix NOT active:
   unknown game build (update?)"* (v2.1: *"different game build"*). Supporting a new build usually only means finding
   the moved functions again: take a memory image of the running game (`tools/speicher-dump.py`), then
   `tools/perf-auswertung/build-abgleich.py <old image> <new image> <rva> …` finds them and shows any changed instruction. The XInput throttle and the binding prefilter stay active as long as `Noesis.dll` is
@@ -578,6 +622,9 @@ tested**. To be safe, disable the DLL before playing multiplayer. Either remove 
 | `XINPUT_PAUSE_MS` | `1000` | Pause in milliseconds for disconnected slots |
 | `BINDING_PREFILTER` | `1` | Skip binding notifications that cannot have an effect (`0` = off) |
 | `BINDING_DISPATCH_CACHE` | `0` | Experimental (v2.3): for long subscriber lists, call only the bindings that can react (`1` = on; needs `BINDING_PREFILTER=1`). No errors in tests, but no measurable gain, see [3](#3-ui-every-binding-of-a-view-model-is-notified-on-every-property-change) |
+| `TEXTURE_LIST` | `1` | Startup fix (v2.5): queue textures without walking the whole command list for each of them (`0` = off) |
+| `POOL_SEARCH` | `1` | Pool search fix (v2.5): skip behind a used slot instead of testing the same slots again when the renderer looks for a free range (`0` = off) |
+| `FAST_TEXT` | `1` | Fast text compare (v2.5): handle ASCII characters without the locale functions of the C runtime (`0` = off) |
 | `DISPATCH_VERIFY` | `0` | Test mode for the option above: check every cached dispatch against the full check and report mismatches in the status file (slower) |
 
 Environment variable `AOP_DISABLE=1` disables the whole DLL.
@@ -608,7 +655,11 @@ Planned or open, roughly in order of priority:
 - **Other UI elements with the same pattern**, e.g. other often-created UI parts with many `RelativeSource Self` DataTriggers.
 - **Hitches when opening screens (5)**: the spellbook is fixed (v2.4.0). Next: the city screen (recruiting and building:
   130–180 ms per click in the late game), the other top-bar screens (empire tree, arcane forge, diplomacy, heroes) and
-  casting spells; army movement on the world map; game start (59–75 s to the main menu, of it 9–31 s without a frame).
+  casting spells; army movement on the world map. Where the time goes in the heroes, forge, armies, empire and diplomacy
+  screens: [data](data/startup-fix-build127936-2026-12-23.txt).
+- **Loading a save (~12 s, late game)**: a single thread is busy for 10 of these 12 s, recalculating cities, structures,
+  units and diplomacy. The time is spread over many functions. One avoidable part: a table of mesh names is rebuilt on
+  every load by matching every name against every pattern (~1.3 s). The startup fixes do not change the loading time.
 - **3D preparation in battles**: FX renderer lists (4.3 ms), octree visibility queries, particles.
 - **Battle replays**: hitches after a figure dies (suspected model rebuild, as on the world map), and at the start and end
   of a replay.
@@ -635,6 +686,9 @@ engine-side fixes, ordered by effort:
 | 1 | `TStackE::UpdateModelPresence` / `DestroyModel`, `TGCMViewer` | Hide or pool army models instead of destroying them. Do not animate off-screen armies. | Panning spikes of 2 × 110–125 ms, 14–19 per 2 minutes → 5 |
 | 4 | Floating texts (`TUIInWorldPopupVM`, `GC/Popup.xaml`) | Reuse popups; draw the outline without four shadow copies of the text | up to ~5 ms per frame in large battles; without the copies battle frames > 80 ms −55 % on top of fix 4 |
 | 5 | `Shared/SpellbookPage.xaml` | Build the spell entries of a page only when the page is open or turning (all leaves are stacked, so every opening built ~96 entries for 2 visible pages) | Opening the spellbook 673 → 267 ms, closing 347 → 154 ms (late game) |
+| 7 | Texture commands (`AOW4+0xad1d50` in build 127936) | Append in one step: keep a pointer to the last command and correct the indices once, instead of walking the whole list per texture | Main menu ~24 s earlier (67 → 43 s) |
+| 7 | `EVirtualPoolT::Allocate` (`AOW4+0xab0870` in build 127936; five more instances) | When a used slot is found, continue the search behind it instead of one slot after the last start | One search 8.5 s → 1 ms, main menu another ~8 s earlier (43 → 35 s) |
+| 7 | Loading a save: `GCMLibraryMeshName` table (`AOW4+0x80dbf0` in build 127936) | Keep the table between two loads, or index the names instead of matching all names against all patterns | ~1.3 of 12 s per load |
 | 5 | Screen opening (`TUI…ScreenVM`), `Nakama GetUsers`, `StoreHexWorld` | Profile with symbols (we cannot) | 5–10 s of freezes per turn in the late game |
 
 Details for developers: [`docs/technical-notes.md`](docs/technical-notes.md). The text of the forum bug report:

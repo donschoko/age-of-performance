@@ -446,6 +446,66 @@ Other screens are not yet profiled with call stacks. City screen, late-game save
 ~176 ms plus one of ~80 ms) is +35 ms Noesis (`VirtualizingStackPanel` regenerates the list containers, ApplyTemplate),
 +30 ms simulation (`TGCGameSession` → `TWorld`), +10 ms rendering compared to a normal frame, without a single hot spot.
 
+### Other top-bar screens (2026-12-23, perf with call stacks, addresses in build 127936)
+
+- Heroes (~830 ms): 81 % in the click handler (`0x4a55d0` → `0x4d25d0` / `0x33c890`), one UnitData view model per hero
+  including description texts (`0xd445e0`, `0xd364d0`) and the rich text parser (`0xa2760`, `0xa1a00`). `_wcsnicmp` and
+  `towlower` are ~94 ms of it under Wine (fixed in v2.5.0, `FAST_TEXT`).
+- Arcane forge (~515 ms): 84 % building the lists, `ComboBox::OnSelectionChanged` → item view models (`0x319740`,
+  `0x31cd50`, `0x486860`).
+- Armies (~490 ms): 44 % click handler (`0x32c7e0`, `0x374e30`, `0x33c890`), 34 % `VirtualizingStackPanel`.
+- Empire (~350 ms opening, ~365 ms closing): 79 % Noesis, skill tree in `EmpireUpgradeScreen.xaml` (several
+  `ItemsControl`s in a `Canvas`).
+- Diplomacy (~313 ms): 65 % `ListBox` items after setting the `DataContext`.
+
+## 7. Game start (fixed in v2.5.0)
+
+### Quadratic append to the render command list
+
+Function `0xad1d50` (127936) / `0xad0bd0` (127390), identical instructions, only direct caller `0xacdce0`; called from
+`TRERenderer::vf2` via `0xaea6d0`. It processes the queued resource requests of a render context.
+
+| Field | Meaning |
+|---|---|
+| `ctx+0x2a8` | head of the command list (newest first) |
+| `ctx+0x2b0` | running counter, source of the index for commands inserted at the head |
+| `cmd+0x08` / `+0x10` | next (older) / previous (newer) |
+| `cmd+0x18` | index |
+
+`CopyBuffer` commands are inserted at the head (index = counter, then counter + 1). `UpdateTexture` commands are appended
+at the tail so that they run first: counter + 1, walk the list from the head, add 1 to every index, new index = index of
+the old tail − 1. The append code is inlined at `+0x49e`, `0x5f` bytes. perf: 8,514 samples in the two instructions
+`0xad2213` / `0xad221a`, ~250 µs per texture.
+
+The fix (`src/fix.c`, part 5) hooks the function and replaces the inlined append code by a jump to a stub. During the
+call the tail is cached and all indices and the counter stay K too low (K = textures appended so far). Commands inserted
+at the head by the original code take their index from the counter, so they get the same offset. When the function
+returns, K is added to every index and to the counter in one pass. None of the ~90 functions in the static call tree below
+it accesses the list. The jump is only written if every byte of the replaced block matches.
+
+### First-fit search in the virtual pool
+
+With the first fix a gap of 9–12 s remained: render thread at 100 %, main thread waiting. perf on the render thread: 97.9 %
+self time in `0xab0870` (127390: `0xaaf6f0`), called via `0xacf590` (`TRERenderThread`) → `0xabf6f0` → `0xa930a0` →
+`0xb21820` → `0xb20c10`. The function is an instance of `EVirtualPoolT::Allocate`: a first-fit search for n consecutive
+free slots in a three-level bitmap (here n = 0x40000 below 0x100000). For every start slot it tests the following slots
+until one is used, then moves the start by **one** slot. With a used slot far behind the start, that is quadratic.
+
+The fix (`src/fix.c`, part 7; stub `vp_skip`) replaces the step at `+0x2e1` (continue at `+0x2ef`) and moves the start
+behind the used slot by masking the candidate bits: used slot in the same word → mask the word, in the same group → mask the
+group, in a later group → continue there. Every skipped start would have included the used slot, so the first free range is
+the same. Test with the original machine code of both builds in a test program, with and without the patch: 3 × 4,800 random
+calls, 0 differences; the start-up case takes 1 ms instead of 8.4–8.5 s. Five more instances of the template exist; only
+the hot one is patched.
+
+### Loading a save
+
+Late-game save, ~12 s from `TGameLoadFES` to `TGamePlayFES`, with and without the startup fixes. The main thread waits (15–25 %
+load). One job system thread (`TaskThread(0)`) runs at 100 % for 10 s: ~3 s `TSimulation::vf16` (`0x1726230`), then ~7 s
+`TWorld::vf33` (`0x87aca0`): `TStrategicHexWorld::vf62` 49 %, of which `TGCHexMap::vf45` (every hex cell → entities: cities,
+sector bases, structures, stacks) 33 %; `TWorld::vf37` 16 %. No dominant leaf function. The only repeated work found is
+`0x80dbf0` (`GCMLibraryMeshName`, called from `TGCWorld::vf44`): names × wildcard patterns with the matcher `0x5538e0`,
+~1.3 s, rebuilt on every load (probably because the cached table is released when the game session closes).
 ## Other observations
 
 - Frame probe (2026-12-16, local experiment, world map pan with v2.2.0): timestamps around every call of
